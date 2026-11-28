@@ -1321,36 +1321,29 @@ exports.applyGymOwner = async (req, res, next) => {
       phoneVerified = true,
     } = req.body;
 
-    if (!ownerName || !email || !phone || !gymName || !gymAddress || !city || !state) {
+    const actualGymAddress = (gymAddress || businessAddress || gymName || '').trim();
+
+    if (!ownerName || !email || !phone || !gymName || !actualGymAddress || !city || !state) {
       return res.status(400).json({
         success: false,
         message: 'Owner name, email, phone, gym name, facility address, city, and state are required.',
       });
     }
 
-    // Check if user already exists
+    // Check if user already exists with an active organization
     const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
     if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'An account with this email address already exists. Please sign in or use another email.',
-      });
-    }
-
-    // Check for existing pending/conflict application
-    const existingApp = await GymOwnerApplication.findOne({
-      email: email.toLowerCase().trim(),
-      status: { $in: ['PENDING_APPROVAL', 'TERRITORY_CONFLICT'] },
-    });
-    if (existingApp) {
-      return res.status(400).json({
-        success: false,
-        message: `An application (${existingApp.applicationId}) with this email is already under review.`,
-      });
+      const existingOrg = await Organization.findOne({ owner: existingUser._id });
+      if (existingOrg && existingOrg.status === 'Active' && existingOrg.onboardingStage === 'ACTIVE_COMPLETED') {
+        return res.status(400).json({
+          success: false,
+          message: 'An active gym organization is already operating under this email. Please sign in to your dashboard.',
+        });
+      }
     }
 
     // 1. Resolve GPS Coordinates
-    const coords = resolveFacilityCoordinates(latitude, longitude, city, gymAddress);
+    const coords = resolveFacilityCoordinates(latitude, longitude, city, actualGymAddress);
 
     // 2. Fetch all company-owned branches with territory protection active
     const companyBranches = await Club.find({
@@ -1382,21 +1375,9 @@ exports.applyGymOwner = async (req, res, next) => {
     }
 
     // 4. Evaluate Policy: Franchise vs SaaS
-    // QNOX Franchise Gym: Strictly territory protected
-    // QNOX SaaS Partner Gym: Independent software customer; franchise territory restriction is NOT automatically applied
     const isFranchise = partnershipType === 'QNOX Franchise Gym';
     const effectiveConflict = isFranchise && hasTerritoryConflict;
     const initialStatus = effectiveConflict ? 'TERRITORY_CONFLICT' : 'PENDING_APPROVAL';
-
-    // 5. Generate sequential application ID
-    const currentYear = new Date().getFullYear();
-    const counter = await Counter.findByIdAndUpdate(
-      `gym_app_${currentYear}`,
-      { $inc: { seq: 1 } },
-      { new: true, upsert: true }
-    );
-    const formattedSeq = String(counter.seq).padStart(6, '0');
-    const applicationId = `QNOX-APP-${currentYear}-${formattedSeq}`;
 
     // Format documents gracefully to support any structure
     const formattedDocs = (Array.isArray(documents) ? documents : []).map((doc) => ({
@@ -1408,35 +1389,79 @@ exports.applyGymOwner = async (req, res, next) => {
       uploadedAt: doc.uploadedAt || new Date(),
     }));
 
-    const application = await GymOwnerApplication.create({
-      applicationId,
-      ownerName: ownerName.trim(),
+    // 5. Create or Update existing pending application
+    let application = await GymOwnerApplication.findOne({
       email: email.toLowerCase().trim(),
-      phone: phone.trim(),
-      gymName: gymName.trim(),
-      gymAddress: gymAddress.trim(),
-      city: city.trim(),
-      state: state.trim(),
-      country: country.trim(),
-      partnershipType,
-      latitude: coords.lat,
-      longitude: coords.lon,
-      hasTerritoryConflict: effectiveConflict,
-      conflictingBranch: effectiveConflict ? conflictBranch?._id : null,
-      conflictingBranchName: effectiveConflict ? (conflictBranch?.name || '') : '',
-      conflictDistanceKm: isFinite(minDistanceKm) ? Number(minDistanceKm.toFixed(2)) : null,
-      branchCount: Math.max(1, Number(branchCount) || 1),
-      expectedMembers: Math.max(1, Number(expectedMembers) || 100),
-      businessDescription: (businessDescription || '').trim(),
-      businessType: businessType || 'Private Limited',
-      businessAddress: (businessAddress || gymAddress).trim(),
-      gstNumber: (gstNumber || '').trim(),
-      password: password ? await bcrypt.hash(password, 10) : undefined,
-      documents: formattedDocs,
-      emailVerified: Boolean(emailVerified),
-      phoneVerified: Boolean(phoneVerified),
-      status: initialStatus,
+      status: { $in: ['PENDING_APPROVAL', 'TERRITORY_CONFLICT', 'UNDER_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED'] },
     });
+
+    if (application) {
+      application.ownerName = ownerName.trim();
+      application.phone = phone.trim();
+      application.gymName = gymName.trim();
+      application.gymAddress = actualGymAddress;
+      application.city = city.trim();
+      application.state = state.trim();
+      application.country = country.trim();
+      application.partnershipType = partnershipType;
+      application.latitude = coords.lat;
+      application.longitude = coords.lon;
+      application.hasTerritoryConflict = effectiveConflict;
+      application.conflictingBranch = effectiveConflict ? conflictBranch?._id : null;
+      application.conflictingBranchName = effectiveConflict ? (conflictBranch?.name || '') : '';
+      application.conflictDistanceKm = isFinite(minDistanceKm) ? Number(minDistanceKm.toFixed(2)) : null;
+      application.branchCount = Math.max(1, Number(branchCount) || 1);
+      application.expectedMembers = Math.max(1, Number(expectedMembers) || 100);
+      application.businessDescription = (businessDescription || '').trim();
+      application.businessType = businessType || 'Private Limited';
+      application.businessAddress = (businessAddress || actualGymAddress).trim();
+      application.gstNumber = (gstNumber || '').trim();
+      if (password) application.password = await bcrypt.hash(password, 10);
+      application.documents = formattedDocs;
+      application.emailVerified = Boolean(emailVerified);
+      application.phoneVerified = Boolean(phoneVerified);
+      application.status = initialStatus;
+      await application.save();
+    } else {
+      const currentYear = new Date().getFullYear();
+      const counter = await Counter.findByIdAndUpdate(
+        `gym_app_${currentYear}`,
+        { $inc: { seq: 1 } },
+        { new: true, upsert: true }
+      );
+      const formattedSeq = String(counter.seq).padStart(6, '0');
+      const applicationId = `QNOX-APP-${currentYear}-${formattedSeq}`;
+
+      application = await GymOwnerApplication.create({
+        applicationId,
+        ownerName: ownerName.trim(),
+        email: email.toLowerCase().trim(),
+        phone: phone.trim(),
+        gymName: gymName.trim(),
+        gymAddress: actualGymAddress,
+        city: city.trim(),
+        state: state.trim(),
+        country: country.trim(),
+        partnershipType,
+        latitude: coords.lat,
+        longitude: coords.lon,
+        hasTerritoryConflict: effectiveConflict,
+        conflictingBranch: effectiveConflict ? conflictBranch?._id : null,
+        conflictingBranchName: effectiveConflict ? (conflictBranch?.name || '') : '',
+        conflictDistanceKm: isFinite(minDistanceKm) ? Number(minDistanceKm.toFixed(2)) : null,
+        branchCount: Math.max(1, Number(branchCount) || 1),
+        expectedMembers: Math.max(1, Number(expectedMembers) || 100),
+        businessDescription: (businessDescription || '').trim(),
+        businessType: businessType || 'Private Limited',
+        businessAddress: (businessAddress || actualGymAddress).trim(),
+        gstNumber: (gstNumber || '').trim(),
+        password: password ? await bcrypt.hash(password, 10) : undefined,
+        documents: formattedDocs,
+        emailVerified: Boolean(emailVerified),
+        phoneVerified: Boolean(phoneVerified),
+        status: initialStatus,
+      });
+    }
 
     // Send confirmation email
     try {

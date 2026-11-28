@@ -189,8 +189,10 @@ export default function GymOwnerRegisterPage() {
 
       const res = await applyGymOwnerPartner(payload);
       setSubmittedApp(res.data || res);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message || 'Registration failed. Please review your submission.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setLoading(false);
     }
@@ -724,6 +726,14 @@ export default function GymOwnerRegisterPage() {
               By submitting this application, you acknowledge that gym creation, operational dashboard access, and payment modules remain locked until Super Admin reviews and issues Gateway 1 approval.
             </p>
           </div>
+
+          {/* Error Banner at bottom if any */}
+          {error && (
+            <div className="bg-rose-950/60 border border-rose-500/50 p-4 flex items-center gap-3 text-rose-300 text-xs font-mono">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="pt-4 flex flex-col sm:flex-row gap-4 items-center justify-between border-t border-white/10">
