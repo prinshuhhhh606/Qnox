@@ -147,7 +147,15 @@ export default function GymOwnerRegisterPage() {
       return;
     }
 
-    const uploadedDocs = documents.filter((d) => d.uploaded && d.url);
+    const uploadedDocs = documents
+      .filter((d) => d.uploaded && d.url)
+      .map((d) => ({
+        docType: d.docType || d.type || 'Business Verification',
+        name: d.name || d.title || 'Document',
+        title: d.title || d.name || 'Document',
+        type: d.type || d.docType || 'BUSINESS_REGISTRATION',
+        url: d.url,
+      }));
     if (uploadedDocs.length === 0) {
       setError('Please upload at least one verified business or identity credential document.');
       return;

@@ -53,7 +53,7 @@ const GymOwnerApplicationSchema = new mongoose.Schema(
     // Business entity metadata
     businessType: {
       type: String,
-      enum: ['Sole Proprietorship', 'Partnership', 'Private Limited', 'LLP', 'Independent Studio'],
+      enum: ['Sole Proprietorship', 'Partnership', 'Private Limited', 'LLP', 'Independent Studio', 'Other'],
       default: 'Independent Studio',
     },
     gstNumber: {
@@ -76,9 +76,11 @@ const GymOwnerApplicationSchema = new mongoose.Schema(
     },
     documents: [
       {
-        docType: { type: String, required: true }, // 'Business Registration', 'GST Certificate', 'Owner ID Proof', 'Fitness License', 'Location Lease'
-        name: { type: String, required: true },
-        url: { type: String, required: true },
+        docType: { type: String, default: 'Business Verification' },
+        name: { type: String, default: 'Document' },
+        title: { type: String, default: '' },
+        type: { type: String, default: '' },
+        url: { type: String, default: '' },
         uploadedAt: { type: Date, default: Date.now },
       },
     ],

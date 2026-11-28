@@ -1398,6 +1398,16 @@ exports.applyGymOwner = async (req, res, next) => {
     const formattedSeq = String(counter.seq).padStart(6, '0');
     const applicationId = `QNOX-APP-${currentYear}-${formattedSeq}`;
 
+    // Format documents gracefully to support any structure
+    const formattedDocs = (Array.isArray(documents) ? documents : []).map((doc) => ({
+      docType: doc.docType || doc.type || doc.name || doc.title || 'Business Registration',
+      name: doc.name || doc.title || doc.docType || 'Verification Document',
+      title: doc.title || doc.name || 'Verification Document',
+      type: doc.type || doc.docType || 'BUSINESS_REGISTRATION',
+      url: doc.url || '',
+      uploadedAt: doc.uploadedAt || new Date(),
+    }));
+
     const application = await GymOwnerApplication.create({
       applicationId,
       ownerName: ownerName.trim(),
@@ -1414,7 +1424,7 @@ exports.applyGymOwner = async (req, res, next) => {
       hasTerritoryConflict: effectiveConflict,
       conflictingBranch: effectiveConflict ? conflictBranch?._id : null,
       conflictingBranchName: effectiveConflict ? (conflictBranch?.name || '') : '',
-      conflictDistanceKm: effectiveConflict ? minDistanceKm : (nearestBranch ? minDistanceKm : null),
+      conflictDistanceKm: isFinite(minDistanceKm) ? Number(minDistanceKm.toFixed(2)) : null,
       branchCount: Math.max(1, Number(branchCount) || 1),
       expectedMembers: Math.max(1, Number(expectedMembers) || 100),
       businessDescription: (businessDescription || '').trim(),
@@ -1422,7 +1432,7 @@ exports.applyGymOwner = async (req, res, next) => {
       businessAddress: (businessAddress || gymAddress).trim(),
       gstNumber: (gstNumber || '').trim(),
       password: password ? await bcrypt.hash(password, 10) : undefined,
-      documents: Array.isArray(documents) ? documents : [],
+      documents: formattedDocs,
       emailVerified: Boolean(emailVerified),
       phoneVerified: Boolean(phoneVerified),
       status: initialStatus,
@@ -1436,7 +1446,7 @@ exports.applyGymOwner = async (req, res, next) => {
     }
 
     const responseMessage = effectiveConflict
-      ? `Your gym location falls within the protected territory of an existing QNOX Luxury Gym branch (${conflictBranch?.name || 'Company Branch'}, ${minDistanceKm} KM away, protected radius ${conflictBranch?.protectionRadiusKm || 5} KM). Your application requires special management review.`
+      ? `Your gym location falls within the protected territory of an existing QNOX Luxury Gym branch (${conflictBranch?.name || 'Company Branch'}, ${isFinite(minDistanceKm) ? minDistanceKm.toFixed(2) : 0} KM away, protected radius ${conflictBranch?.protectionRadiusKm || 5} KM). Your application requires special management review.`
       : 'Partnership application submitted successfully. Our executive board will review your credentials and issue a private invitation link.';
 
     res.status(201).json({
@@ -1459,7 +1469,11 @@ exports.applyGymOwner = async (req, res, next) => {
       },
     });
   } catch (err) {
-    next(err);
+    console.error('[applyGymOwner Error]:', err);
+    res.status(err.name === 'ValidationError' ? 400 : 500).json({
+      success: false,
+      message: err.message || 'Failed to submit application',
+    });
   }
 };
 
