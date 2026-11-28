@@ -51,8 +51,8 @@ export default function GymOwnerRoute({ children }) {
 
   if (loading || checkingOrg) {
     return (
-      <div className="min-h-screen bg-[#070707] flex flex-col items-center justify-center space-y-4 text-[#D4AF37]">
-        <div className="w-8 h-8 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center space-y-4 text-[#c5a880]">
+        <div className="w-8 h-8 border-2 border-[#c5a880] border-t-transparent rounded-full animate-spin" />
         <span className="text-xs font-mono uppercase tracking-widest text-neutral-400">
           VERIFYING ONBOARDING STAGE & ACCREDITATION GATEWAYS...
         </span>
@@ -69,10 +69,10 @@ export default function GymOwnerRoute({ children }) {
 
     return (
       <div className="min-h-screen bg-[#080808] text-[#f5f5f5] flex items-center justify-center p-4">
-        <div className="w-full max-w-lg bg-[#111111] border border-[#262626] rounded-2xl p-8 space-y-6 text-center relative shadow-2xl overflow-hidden">
-          <div className="absolute top-0 right-0 w-48 h-48 bg-[#D4AF37]/5 rounded-full blur-3xl -z-10 pointer-events-none" />
+        <div className="w-full max-w-lg bg-[#090909] border border-white/10 rounded-2xl p-8 space-y-6 text-center relative shadow-2xl overflow-hidden">
+          <div className="absolute top-0 right-0 w-48 h-48 bg-[#c5a880]/5 rounded-full blur-3xl -z-10 pointer-events-none" />
 
-          <div className="inline-flex p-3 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37] mb-1">
+          <div className="inline-flex p-3 rounded-full bg-[#c5a880]/10 border border-[#c5a880]/25 text-[#c5a880] mb-1">
             {isPaymentPending ? (
               <CreditCard className="w-8 h-8" />
             ) : isBranchSetupPending ? (
@@ -85,7 +85,7 @@ export default function GymOwnerRoute({ children }) {
           </div>
 
           <div>
-            <span className="px-3 py-1 bg-[#181818] border border-[#333] text-[#D4AF37] text-xs font-mono uppercase tracking-widest rounded-full">
+            <span className="px-3 py-1 bg-[#121212] border border-[#333] text-[#c5a880] text-xs font-mono uppercase tracking-widest rounded-full">
               ONBOARDING STAGE: {onboardingStage.replace('_', ' ')}
             </span>
             <h2 className="text-2xl font-bold text-white mt-4 tracking-tight">
@@ -103,7 +103,7 @@ export default function GymOwnerRoute({ children }) {
             </p>
           </div>
 
-          <div className="p-4 bg-[#181818] border border-[#262626] rounded-xl text-left text-xs font-mono space-y-1.5">
+          <div className="p-4 bg-[#121212] border border-white/10 rounded-xl text-left text-xs font-mono space-y-1.5">
             <div className="flex justify-between text-neutral-400">
               <span>Organization:</span>
               <span className="text-white font-bold">{tenantOrg.name}</span>
@@ -114,14 +114,14 @@ export default function GymOwnerRoute({ children }) {
             </div>
             <div className="flex justify-between text-neutral-400">
               <span>Onboarding Stage:</span>
-              <span className="text-[#D4AF37] font-bold">{onboardingStage}</span>
+              <span className="text-[#c5a880] font-bold">{onboardingStage}</span>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <button
               onClick={() => navigate('/gym-owner/onboard')}
-              className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#B38F24] hover:from-[#c49f30] hover:to-[#9e7d1d] text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/15 transition-all"
+              className="flex-1 py-3.5 rounded-xl bg-[#c5a880] hover:bg-white text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#c5a880]/15 transition-all"
             >
               <span>CONTINUE ONBOARDING WIZARD</span>
               <ArrowRight className="w-4 h-4" />
@@ -170,13 +170,13 @@ export default function GymOwnerRoute({ children }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#070707] text-[#f5f5f5] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#111111] border border-[#262626] rounded-2xl shadow-2xl p-8 space-y-6 relative overflow-hidden">
+    <div className="min-h-screen bg-[#050505] text-[#f5f5f5] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-[#090909] border border-white/10 rounded-2xl shadow-2xl p-8 space-y-6 relative overflow-hidden">
         {/* Architectural Glow */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#c5a880] to-transparent" />
         
         <div className="text-center space-y-2">
-          <div className="inline-flex p-3 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/20 text-[#D4AF37] mb-2">
+          <div className="inline-flex p-3 rounded-full bg-[#c5a880]/10 border border-[#c5a880]/20 text-[#c5a880] mb-2">
             <Building2 className="w-6 h-6" />
           </div>
           <h2 className="text-2xl font-bold text-[#f5f5f5] tracking-tight">
@@ -204,7 +204,7 @@ export default function GymOwnerRoute({ children }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="owner@yourgym.com"
-              className="w-full bg-[#181818] border border-[#333] rounded-lg px-4 py-2.5 text-sm text-[#f5f5f5] focus:outline-none focus:border-[#D4AF37] transition-colors"
+              className="w-full bg-[#121212] border border-[#333] rounded-lg px-4 py-2.5 text-sm text-[#f5f5f5] focus:outline-none focus:border-[#c5a880] transition-colors"
             />
           </div>
 
@@ -218,14 +218,14 @@ export default function GymOwnerRoute({ children }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full bg-[#181818] border border-[#333] rounded-lg px-4 py-2.5 text-sm text-[#f5f5f5] focus:outline-none focus:border-[#D4AF37] transition-colors"
+              className="w-full bg-[#121212] border border-[#333] rounded-lg px-4 py-2.5 text-sm text-[#f5f5f5] focus:outline-none focus:border-[#c5a880] transition-colors"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 bg-gradient-to-r from-[#D4AF37] to-[#B38F24] hover:from-[#c49f30] hover:to-[#9e7d1d] text-black font-mono text-xs uppercase tracking-widest font-bold rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 mt-6"
+            className="w-full py-3.5 bg-[#c5a880] hover:bg-white text-black font-mono text-xs uppercase tracking-widest font-bold rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 mt-6"
           >
             {submitting ? (
               <span>VERIFYING ACCREDITATION...</span>
@@ -238,13 +238,13 @@ export default function GymOwnerRoute({ children }) {
           </button>
         </form>
 
-        <div className="pt-4 border-t border-[#262626] text-center space-y-1">
+        <div className="pt-4 border-t border-white/10 text-center space-y-1">
           <p className="text-[11px] text-neutral-400 font-mono">
             Not registered yet?
           </p>
           <Link
             to="/gym-owner/register"
-            className="text-xs text-[#D4AF37] hover:underline font-bold inline-block"
+            className="text-xs text-[#c5a880] hover:underline font-bold inline-block"
           >
             Apply for Gym Owner & Partner Registration &rarr;
           </Link>

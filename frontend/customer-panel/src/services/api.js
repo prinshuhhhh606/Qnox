@@ -2606,6 +2606,8 @@ export const applyGymOwner = async (payload) => {
   return data;
 };
 
+export const applyGymOwnerPartner = applyGymOwner;
+
 export const fetchAdminGymOwnerApplications = async (params = {}) => {
   const query = new URLSearchParams(params).toString();
   const res = await fetch(`${API_BASE}/saas/admin/applications${query ? `?${query}` : ''}`, {
