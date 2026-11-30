@@ -153,16 +153,27 @@ export default function Navbar({
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
 
           {/* ==================================================== */}
-          {/* LEFT: QNOX Luxury Gym Logo                          */}
+          {/* LEFT: Logo (Partner Residency on Gym Visitor Page)  */}
           {/* ==================================================== */}
-          <Link to="/" className="qnox-brand-container group focus:outline-none" aria-label="QNOX Luxury Gym Home">
-            <span className="qnox-brand-mark text-xl sm:text-2xl">
-              QNOX
-            </span>
-            <span className="qnox-brand-sub">
-              LUXURY GYM
-            </span>
-          </Link>
+          {isGymOwnerVisitorPage ? (
+            <a href="#hero" className="qnox-brand-container group focus:outline-none cursor-pointer" aria-label="Gym Sanctuary Home">
+              <span className="qnox-brand-mark text-xl sm:text-2xl font-serif text-white tracking-widest">
+                RESIDENCY
+              </span>
+              <span className="qnox-brand-sub text-[#c5a880] text-[9px] font-mono tracking-widest">
+                PARTNER PORTAL
+              </span>
+            </a>
+          ) : (
+            <Link to="/" className="qnox-brand-container group focus:outline-none" aria-label="QNOX Luxury Gym Home">
+              <span className="qnox-brand-mark text-xl sm:text-2xl">
+                QNOX
+              </span>
+              <span className="qnox-brand-sub">
+                LUXURY GYM
+              </span>
+            </Link>
+          )}
 
           {/* ==================================================== */}
           {/* CENTER: Dedicated Gym Links OR QNOX Official Links   */}
@@ -455,8 +466,17 @@ export default function Navbar({
           {/* Drawer Header Brand */}
           <div className="flex items-center justify-between border-b border-white/10 pb-4">
             <div>
-              <span className="text-xl font-serif text-white tracking-[0.25em] font-light">QNOX</span>
-              <span className="text-[8px] font-mono text-[#c5a880] uppercase tracking-widest block">LUXURY GYM</span>
+              {isGymOwnerVisitorPage ? (
+                <>
+                  <span className="text-xl font-serif text-white tracking-[0.25em] font-light">RESIDENCY</span>
+                  <span className="text-[8px] font-mono text-[#c5a880] uppercase tracking-widest block">PARTNER SANCTUARY</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-xl font-serif text-white tracking-[0.25em] font-light">QNOX</span>
+                  <span className="text-[8px] font-mono text-[#c5a880] uppercase tracking-widest block">LUXURY GYM</span>
+                </>
+              )}
             </div>
             <button
               onClick={() => setMobileMenuOpen(false)}

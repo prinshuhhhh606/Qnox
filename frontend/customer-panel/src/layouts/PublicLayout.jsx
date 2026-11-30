@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -16,6 +16,27 @@ export default function PublicLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isGymVisitor = location.pathname.startsWith('/gym/') || location.pathname.startsWith('/club/');
+
+  // Strict Tenant Isolation Guard: Gym visitor cannot access Super Admin visitor website
+  useEffect(() => {
+    if (isGymVisitor) {
+      const parts = location.pathname.split('/');
+      const slug = parts[2];
+      if (slug) {
+        sessionStorage.setItem('qnox_visitor_active_gym', slug);
+      }
+    } else {
+      if (location.search.includes('exit_gym=true')) {
+        sessionStorage.removeItem('qnox_visitor_active_gym');
+        return;
+      }
+      const activeGym = sessionStorage.getItem('qnox_visitor_active_gym');
+      const isAdmin = currentUser && ['Admin', 'Super Admin'].includes(currentUser.role);
+      if (activeGym && !isAdmin) {
+        navigate(`/gym/${activeGym}`, { replace: true });
+      }
+    }
+  }, [location.pathname, isGymVisitor, currentUser, navigate, location.search]);
 
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [selectedClubForTour, setSelectedClubForTour] = useState('');
