@@ -65,20 +65,32 @@ exports.computeLiveStatus = computeLiveStatus;
 
 exports.getAllClubs = async (req, res, next) => {
   try {
+    const { includePartners } = req.query;
+
     if (mongoose.connection.readyState === 1) {
-      // Enterprise filter: Public site shows only company-owned clubs OR approved, active, published partner branches
-      const publicFilter = {
+      // QNOX Official Visitor Website shows strictly company-owned clubs only
+      let publicFilter = {
         $or: [
-          { isCompanyOwned: true, isActive: { $ne: false } },
-          { gymType: 'Company-Owned', isActive: { $ne: false } },
-          {
-            verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
-            operationalStatus: 'ACTIVE',
-            publicationStatus: 'PUBLISHED',
-            isActive: { $ne: false },
-          },
+          { isCompanyOwned: true },
+          { gymType: 'Company-Owned' },
         ],
+        isActive: { $ne: false },
       };
+
+      if (includePartners === 'true') {
+        publicFilter = {
+          $or: [
+            { isCompanyOwned: true, isActive: { $ne: false } },
+            { gymType: 'Company-Owned', isActive: { $ne: false } },
+            {
+              verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
+              operationalStatus: 'ACTIVE',
+              publicationStatus: 'PUBLISHED',
+              isActive: { $ne: false },
+            },
+          ],
+        };
+      }
 
       const clubs = await Club.find(publicFilter).sort({ createdAt: 1 });
       if (clubs && clubs.length > 0) {

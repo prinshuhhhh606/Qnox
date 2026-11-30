@@ -287,91 +287,12 @@ export default function MembershipPage(props) {
         </div>
       </section>
 
-      {/* Pricing Controls: Category Scope + Duration Selector */}
+      {/* Pricing Controls: Duration Selector */}
       <section className="max-w-7xl mx-auto px-6 md:px-10 py-12">
-        
-        {/* MEMBERSHIP CATEGORY SWITCHER */}
-        <div className="flex flex-col items-center mb-10">
-          <span className="text-[10px] font-mono tracking-widest text-[#c5a880] uppercase mb-3">
-            MEMBERSHIP RESIDENCY CLASSIFICATION
-          </span>
-          <div className="inline-flex p-1.5 bg-[#0a0a0a] border border-white/10 flex-wrap justify-center gap-1.5 shadow-xl">
-            <button
-              type="button"
-              onClick={() => setMembershipScope('company')}
-              className={`px-6 py-3.5 text-xs font-mono uppercase tracking-wider flex items-center space-x-2.5 transition ${
-                membershipScope === 'company'
-                  ? 'bg-[#c5a880] text-black font-bold shadow-lg'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>🏛️ QNOX COMPANY FLAGSHIP SANCTUARIES</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMembershipScope('partner')}
-              className={`px-6 py-3.5 text-xs font-mono uppercase tracking-wider flex items-center space-x-2.5 transition ${
-                membershipScope === 'partner'
-                  ? 'bg-[#c5a880] text-black font-bold shadow-lg'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>🤝 PARTNER GYM RESIDENCY (INDORE & SAAS)</span>
-            </button>
-          </div>
-
-          {/* Context Explanatory Banner */}
-          <div className="mt-4 text-center max-w-xl text-xs font-mono text-neutral-400">
-            {membershipScope === 'company' ? (
-              <p>
-                🏛️ <strong className="text-white">QNOX Flagship Residency:</strong> Grants exclusive access to company-owned luxury architectural sanctuaries: Mayfair, Soho, Chelsea, Marylebone, Obsidian Tower & Mumbai.
-              </p>
-            ) : (
-              <p>
-                🤝 <strong className="text-white">Partner Gym Residency:</strong> Dedicated single-sanctuary membership. 100% of your membership belongs directly to your chosen local gym owner.
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* PARTNER GYM SELECTOR (Active only in Partner Scope) */}
-        {membershipScope === 'partner' && (
-          <div className="max-w-xl mx-auto mb-12 p-6 bg-[#0c0c0c] border border-[#c5a880]/40 text-left space-y-3 shadow-2xl">
-            <label className="text-[11px] font-mono uppercase tracking-wider text-[#c5a880] block font-bold flex items-center gap-2">
-              <MapPin className="w-4 h-4" />
-              SELECT YOUR LOCAL PARTNER GYM:
-            </label>
-            <select
-              value={selectedPartnerClub?._id || ''}
-              onChange={(e) => {
-                const found = partnerClubs.find((c) => c._id === e.target.value);
-                if (found) setSelectedPartnerClub(found);
-              }}
-              className="w-full bg-[#141414] border border-white/20 p-3.5 text-white text-xs font-mono focus:border-[#c5a880] outline-none"
-            >
-              {partnerClubs.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name} — {c.location || c.address} ({c.city || 'Indore'})
-                </option>
-              ))}
-            </select>
-            {selectedPartnerClub && (
-              <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-neutral-400 gap-1.5">
-                <span>📍 {selectedPartnerClub.address || selectedPartnerClub.location}</span>
-                <span className="text-emerald-400 font-bold uppercase flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED PARTNER
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Billing Duration Selector */}
         <div className="flex flex-col items-center mb-12">
           <span className="text-[10px] font-mono tracking-widest text-[#c5a880] uppercase mb-3">
-            SELECT BILLING CYCLE
+            SELECT RESIDENCY TERM
           </span>
           <div className="inline-flex p-1.5 bg-[#0a0a0a] border border-white/10 rounded-none flex-wrap justify-center gap-1">
             {durationOptions.map((opt) => (
@@ -397,7 +318,7 @@ export default function MembershipPage(props) {
 
         {/* Pricing Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-stretch mb-24 justify-center">
-          {displayedTiers.map((tier) => {
+          {companyTiers.map((tier) => {
             const isHighlight = tier.isPopular || tier.code === 'METROPOLITAN';
             return (
               <div
@@ -455,14 +376,7 @@ export default function MembershipPage(props) {
                   <button
                     onClick={() => {
                       if (onSelectPlanForCheckout) {
-                        onSelectPlanForCheckout(
-                          {
-                            ...tier,
-                            targetBranch: membershipScope === 'partner' ? selectedPartnerClub : null,
-                            isPartnerGym: membershipScope === 'partner',
-                          },
-                          duration
-                        );
+                        onSelectPlanForCheckout(tier, duration);
                       }
                     }}
                     className={`w-full py-4 text-xs font-bold uppercase tracking-[0.2em] transition-all flex items-center justify-center space-x-2 ${
@@ -471,12 +385,12 @@ export default function MembershipPage(props) {
                         : 'border border-white/20 group-hover:border-[#c5a880] group-hover:text-[#c5a880] hover:bg-[#c5a880] hover:!text-black text-white'
                     }`}
                   >
-                    <span>{membershipScope === 'partner' ? 'JOIN LOCAL GYM' : 'SELECT PLAN'} &bull; BEGIN</span>
+                    <span>SELECT PLAN &bull; BEGIN</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
                   <p className="text-[10px] text-neutral-500 font-mono text-center tracking-wider uppercase">
-                    {membershipScope === 'partner' ? `Dedicated Pass for ${selectedPartnerClub?.name || 'Partner Gym'}` : 'Direct QNOX Flagship Access'}
+                    Direct QNOX Flagship Access
                   </p>
 
                   <button
