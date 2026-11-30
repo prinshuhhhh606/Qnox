@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Check, Star, Shield, Crown, Sparkles, ArrowRight, HelpCircle, ChevronDown, ChevronUp, Lock } from 'lucide-react';
-import { fetchMembershipPlans } from '../services/api';
+import {
+  Check, Star, Shield, Crown, Sparkles, ArrowRight, HelpCircle,
+  ChevronDown, ChevronUp, Lock, Building2, Users, MapPin, ShieldCheck
+} from 'lucide-react';
+import { fetchMembershipPlans, fetchClubs } from '../services/api';
 
 const defaultTiers = [
   {
@@ -135,18 +138,31 @@ export default function MembershipPage(props) {
   const [duration, setDuration] = useState('monthly'); // 'monthly' | 'quarterly' | 'halfYearly' | 'yearly'
   const [openFaq, setOpenFaq] = useState(null);
 
+  // Separate Membership Scope: Company Flagship vs Partner Gym Residency
+  const [membershipScope, setMembershipScope] = useState('company'); // 'company' | 'partner'
+  const [partnerClubs, setPartnerClubs] = useState([]);
+  const [selectedPartnerClub, setSelectedPartnerClub] = useState(null);
+
   useEffect(() => {
-    const loadPlans = async () => {
+    const loadAllData = async () => {
       try {
-        const data = await fetchMembershipPlans();
-        if (data && data.length > 0) {
-          setPlans(data);
+        const [plansData, clubsData] = await Promise.allSettled([
+          fetchMembershipPlans(),
+          fetchClubs(),
+        ]);
+        if (plansData.status === 'fulfilled' && plansData.value?.length > 0) {
+          setPlans(plansData.value);
+        }
+        if (clubsData.status === 'fulfilled' && clubsData.value?.length > 0) {
+          const partners = clubsData.value.filter((c) => !c.isCompanyOwned);
+          setPartnerClubs(partners);
+          if (partners.length > 0) setSelectedPartnerClub(partners[0]);
         }
       } catch (err) {
         console.warn('Using default membership tiers');
       }
     };
-    loadPlans();
+    loadAllData();
   }, []);
 
   const durationOptions = [
@@ -156,11 +172,81 @@ export default function MembershipPage(props) {
     { key: 'yearly', label: 'YEARLY (12 MO)', discount: 'SAVE 15%' },
   ];
 
+  // Partner Gym Specific Residency Plans
+  const partnerTiers = [
+    {
+      _id: 'partner_plan_standard',
+      name: 'PARTNER STANDARD RESIDENCY',
+      code: 'PARTNER_STANDARD',
+      subtitle: `Dedicated Single Sanctuary Pass for ${selectedPartnerClub?.name || 'Local Partner Gym'}`,
+      description: `Complete, full-floor athletic access exclusively to ${selectedPartnerClub?.name || 'your local partner gym'}. Direct gym owner affiliation.`,
+      pricing: {
+        monthly: 1500,
+        quarterly: 4000,
+        halfYearly: 7000,
+        yearly: 12000,
+      },
+      benefits: [
+        `Unlimited daily access exclusively to ${selectedPartnerClub?.name || 'this gym'}`,
+        'Full cardio equipment, free weights & functional training floor',
+        'Digital QR Access Pass for express door turnstile check-in',
+        'Standard locker room and clean shower facilities',
+        '100% direct affiliation with local gym management',
+      ],
+      features: {
+        accessType: `Single Club (${selectedPartnerClub?.name || 'Local Partner Gym'})`,
+        poolAccess: false,
+        altitudeChamber: false,
+        cryotherapy: false,
+        valetParking: false,
+      },
+      isPopular: true,
+      tag: 'LOCAL GYM RESIDENCY',
+      isPartnerGym: true,
+    },
+    {
+      _id: 'partner_plan_vip',
+      name: 'PARTNER VIP + PERSONAL COACHING',
+      code: 'PARTNER_VIP',
+      subtitle: 'Dedicated Access + 1-on-1 Certified Personal Trainer',
+      description: `High-impact private training and full facility access at ${selectedPartnerClub?.name || 'your local partner gym'}.`,
+      pricing: {
+        monthly: 3500,
+        quarterly: 9000,
+        halfYearly: 16000,
+        yearly: 28000,
+      },
+      benefits: [
+        `Unlimited daily access exclusively to ${selectedPartnerClub?.name || 'this gym'}`,
+        '12 dedicated 1-on-1 Personal Training sessions per month',
+        'Customized progressive strength & fat-loss protocol',
+        'Bespoke sports nutrition & daily macro targets guide',
+        'Priority locker reservation & recovery assistance',
+        'Monthly body composition & biometric transformation audit',
+      ],
+      features: {
+        accessType: `Single Club VIP (${selectedPartnerClub?.name || 'Local Partner Gym'})`,
+        poolAccess: false,
+        altitudeChamber: false,
+        cryotherapy: false,
+        valetParking: false,
+      },
+      isPopular: false,
+      tag: 'COACHING RESIDENCY',
+      isPartnerGym: true,
+    },
+  ];
+
+  // Company Owned Flagship Plans (Mayfair, Soho, Chelsea, Obsidian, Apex)
+  const companyTiers = plans.filter((p) => p.code !== 'RESIDENT');
+
+  const displayedTiers = membershipScope === 'company' ? companyTiers : partnerTiers;
+
   const getTierPrice = (tier) => {
     if (tier.pricing && tier.pricing[duration]) {
       return `₹${tier.pricing[duration].toLocaleString('en-IN')}`;
     }
-    return '₹1,200';
+    return '₹1,500';
   };
 
   const getPeriodLabel = () => {
@@ -197,8 +283,88 @@ export default function MembershipPage(props) {
         </div>
       </section>
 
-      {/* Pricing Duration Selector Tabs */}
+      {/* Pricing Controls: Category Scope + Duration Selector */}
       <section className="max-w-7xl mx-auto px-6 md:px-10 py-12">
+        
+        {/* MEMBERSHIP CATEGORY SWITCHER */}
+        <div className="flex flex-col items-center mb-10">
+          <span className="text-[10px] font-mono tracking-widest text-[#c5a880] uppercase mb-3">
+            MEMBERSHIP RESIDENCY CLASSIFICATION
+          </span>
+          <div className="inline-flex p-1.5 bg-[#0a0a0a] border border-white/10 flex-wrap justify-center gap-1.5 shadow-xl">
+            <button
+              type="button"
+              onClick={() => setMembershipScope('company')}
+              className={`px-6 py-3.5 text-xs font-mono uppercase tracking-wider flex items-center space-x-2.5 transition ${
+                membershipScope === 'company'
+                  ? 'bg-[#c5a880] text-black font-bold shadow-lg'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+            >
+              <Building2 className="w-4 h-4" />
+              <span>🏛️ QNOX COMPANY FLAGSHIP SANCTUARIES</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMembershipScope('partner')}
+              className={`px-6 py-3.5 text-xs font-mono uppercase tracking-wider flex items-center space-x-2.5 transition ${
+                membershipScope === 'partner'
+                  ? 'bg-[#c5a880] text-black font-bold shadow-lg'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>🤝 PARTNER GYM RESIDENCY (INDORE & SAAS)</span>
+            </button>
+          </div>
+
+          {/* Context Explanatory Banner */}
+          <div className="mt-4 text-center max-w-xl text-xs font-mono text-neutral-400">
+            {membershipScope === 'company' ? (
+              <p>
+                🏛️ <strong className="text-white">QNOX Flagship Residency:</strong> Grants exclusive access to company-owned luxury architectural sanctuaries: Mayfair, Soho, Chelsea, Marylebone, Obsidian Tower & Mumbai.
+              </p>
+            ) : (
+              <p>
+                🤝 <strong className="text-white">Partner Gym Residency:</strong> Dedicated single-sanctuary membership. 100% of your membership belongs directly to your chosen local gym owner.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* PARTNER GYM SELECTOR (Active only in Partner Scope) */}
+        {membershipScope === 'partner' && (
+          <div className="max-w-xl mx-auto mb-12 p-6 bg-[#0c0c0c] border border-[#c5a880]/40 text-left space-y-3 shadow-2xl">
+            <label className="text-[11px] font-mono uppercase tracking-wider text-[#c5a880] block font-bold flex items-center gap-2">
+              <MapPin className="w-4 h-4" />
+              SELECT YOUR LOCAL PARTNER GYM:
+            </label>
+            <select
+              value={selectedPartnerClub?._id || ''}
+              onChange={(e) => {
+                const found = partnerClubs.find((c) => c._id === e.target.value);
+                if (found) setSelectedPartnerClub(found);
+              }}
+              className="w-full bg-[#141414] border border-white/20 p-3.5 text-white text-xs font-mono focus:border-[#c5a880] outline-none"
+            >
+              {partnerClubs.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name} — {c.location || c.address} ({c.city || 'Indore'})
+                </option>
+              ))}
+            </select>
+            {selectedPartnerClub && (
+              <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-neutral-400 gap-1.5">
+                <span>📍 {selectedPartnerClub.address || selectedPartnerClub.location}</span>
+                <span className="text-emerald-400 font-bold uppercase flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED PARTNER
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Billing Duration Selector */}
         <div className="flex flex-col items-center mb-12">
           <span className="text-[10px] font-mono tracking-widest text-[#c5a880] uppercase mb-3">
             SELECT BILLING CYCLE
@@ -226,8 +392,8 @@ export default function MembershipPage(props) {
         </div>
 
         {/* Pricing Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch mb-24">
-          {plans.map((tier) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-stretch mb-24 justify-center">
+          {displayedTiers.map((tier) => {
             const isHighlight = tier.isPopular || tier.code === 'METROPOLITAN';
             return (
               <div
@@ -240,7 +406,7 @@ export default function MembershipPage(props) {
               >
                 {/* Popular Tag Ribbon */}
                 {isHighlight && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#c5a880] text-black px-4 py-1 text-[9px] font-mono font-bold tracking-[0.25em] uppercase shadow-lg">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#c5a880] text-black px-4 py-1 text-[9px] font-mono font-bold tracking-[0.25em] uppercase shadow-lg whitespace-nowrap">
                     {tier.tag || 'RECOMMENDED MEMBERSHIP'}
                   </div>
                 )}
@@ -283,19 +449,34 @@ export default function MembershipPage(props) {
                 {/* CTA Button */}
                 <div className="pt-6 border-t border-white/5 space-y-2">
                   <button
-                    onClick={() => onSelectPlanForCheckout(tier, duration)}
+                    onClick={() => {
+                      if (onSelectPlanForCheckout) {
+                        onSelectPlanForCheckout(
+                          {
+                            ...tier,
+                            targetBranch: membershipScope === 'partner' ? selectedPartnerClub : null,
+                            isPartnerGym: membershipScope === 'partner',
+                          },
+                          duration
+                        );
+                      }
+                    }}
                     className={`w-full py-4 text-xs font-bold uppercase tracking-[0.2em] transition-all flex items-center justify-center space-x-2 ${
                       isHighlight
                         ? 'bg-[#c5a880] hover:bg-white text-black shadow-lg'
                         : 'border border-white/20 group-hover:border-[#c5a880] group-hover:text-[#c5a880] hover:bg-[#c5a880] hover:!text-black text-white'
                     }`}
                   >
-                    <span>JOIN NOW &bull; SELECT PLAN</span>
+                    <span>{membershipScope === 'partner' ? 'JOIN LOCAL GYM' : 'SELECT PLAN'} &bull; BEGIN</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
+                  <p className="text-[10px] text-neutral-500 font-mono text-center tracking-wider uppercase">
+                    {membershipScope === 'partner' ? `Dedicated Pass for ${selectedPartnerClub?.name || 'Partner Gym'}` : 'Direct QNOX Flagship Access'}
+                  </p>
+
                   <button
-                    onClick={() => onOpenTourModal('', tier.name)}
+                    onClick={() => onOpenTourModal && onOpenTourModal('', tier.name)}
                     className="w-full py-2 text-[10px] text-neutral-500 hover:text-neutral-300 uppercase tracking-widest font-mono text-center transition"
                   >
                     Request Walkthrough First

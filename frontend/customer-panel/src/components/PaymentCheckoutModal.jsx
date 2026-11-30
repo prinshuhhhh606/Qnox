@@ -69,6 +69,7 @@ export default function PaymentCheckoutModal({ isOpen, onClose, plan, currentUse
       const orderRes = await createPaymentOrder({
         planId: plan._id || 'plan_resident',
         duration,
+        branchId: plan.targetBranch?._id || '',
         billingDetails: {
           name: currentUser.name,
           email: currentUser.email,
@@ -196,6 +197,12 @@ export default function PaymentCheckoutModal({ isOpen, onClose, plan, currentUse
             <span>Residency Tier</span>
             <span className="text-white font-medium">{plan.name}</span>
           </div>
+          {plan.targetBranch && (
+            <div className="flex items-center justify-between text-xs text-neutral-400">
+              <span>Sanctuary Branch</span>
+              <span className="text-[#c5a880] font-bold">{plan.targetBranch.name} ({plan.targetBranch.city || 'Indore'})</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs text-neutral-400">
             <span>Billing Term</span>
             <span className="text-white font-medium uppercase">{duration}</span>

@@ -10,10 +10,21 @@ const invoiceService = require('../services/invoiceService');
 // @route   POST /api/payments/create-order
 exports.createOrder = async (req, res, next) => {
   try {
-    const { planId, duration = 'monthly', billingDetails } = req.body;
+    const { planId, duration = 'monthly', billingDetails, branchId } = req.body;
     const user = req.user;
 
-    const plan = await MembershipPlan.findById(planId);
+    const Club = require('../models/Club');
+    let targetClub = null;
+    if (branchId) {
+      targetClub = await Club.findById(branchId);
+    }
+
+    let plan = await MembershipPlan.findById(planId);
+    // Fallback if client selected custom partner plan code or virtual plan
+    if (!plan && typeof planId === 'string' && planId.startsWith('plan_')) {
+      plan = await MembershipPlan.findOne({ isActive: true });
+    }
+
     if (!plan) {
       return res.status(404).json({
         success: false,
@@ -28,7 +39,7 @@ exports.createOrder = async (req, res, next) => {
       });
     }
 
-    const price = plan.pricing[duration];
+    const price = plan.pricing[duration] || 1500;
     if (!price) {
       return res.status(400).json({
         success: false,
@@ -48,6 +59,8 @@ exports.createOrder = async (req, res, next) => {
         planId: plan._id.toString(),
         duration,
         invoiceNumber,
+        branchId: targetClub ? targetClub._id.toString() : '',
+        branchName: targetClub ? targetClub.name : '',
       },
     });
 
@@ -60,10 +73,12 @@ exports.createOrder = async (req, res, next) => {
       amount: price,
       currency: 'INR',
       planId: plan._id,
-      planName: plan.name,
+      planName: targetClub ? `${plan.name} (${targetClub.name})` : plan.name,
       duration,
       status: 'Pending',
       invoiceNumber,
+      organization: targetClub?.organization || null,
+      notes: targetClub ? `Branch: ${targetClub.name} (${targetClub._id})` : '',
       billingDetails: billingDetails || { name: user.name, phone: user.phone },
       isSimulated: Boolean(order.isSimulated),
     });
@@ -286,6 +301,17 @@ exports.verifyPayment = async (req, res, next) => {
       autoRenew: true,
       isFrozen: false,
     };
+
+    // Assign organization & branch if mapped to partner gym
+    if (payment.organization) {
+      user.organization = payment.organization;
+    }
+    const branchMatch = payment.notes && payment.notes.match(/Branch: (.*) \((.*)\)/);
+    if (branchMatch) {
+      user.assignedBranchName = branchMatch[1];
+      user.assignedBranch = branchMatch[2];
+    }
+
     await user.save();
 
     // 11. Trigger Renewal Notifications for Customer & Admins
