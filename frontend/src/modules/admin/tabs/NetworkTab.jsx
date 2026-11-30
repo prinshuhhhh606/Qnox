@@ -3,7 +3,7 @@ import {
   Globe, Shield, CheckCircle, XCircle, Clock, DollarSign,
   QrCode, RefreshCw, Building, Award, AlertTriangle, ArrowRight, UserCheck,
   Copy, ExternalLink, Mail, Phone, MapPin, Building2, Eye, Filter, Search, X,
-  Compass, ShieldAlert, Navigation, Layers
+  Compass, ShieldAlert, ShieldCheck, FileText, Navigation, Layers
 } from 'lucide-react';
 import {
   fetchMultiGymAnalytics,
