@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   MapPin, Clock, ArrowUpRight, Check, Sparkles, Search, Compass,
   Phone, Mail, ExternalLink, X, Shield, ChevronLeft, ChevronRight,
@@ -195,6 +196,7 @@ const defaultClubs = [
 ];
 
 export default function ClubsPage({ onOpenTourModal }) {
+  const navigate = useNavigate();
   const [clubs, setClubs] = useState(defaultClubs);
   const [loading, setLoading] = useState(true);
   const [selectedFeature, setSelectedFeature] = useState('ALL');
@@ -554,10 +556,10 @@ export default function ClubsPage({ onOpenTourModal }) {
                   <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
                     <button
                       type="button"
-                      onClick={() => setSelectedClubModal(club)}
-                      className="flex-1 py-3 border border-white/10 hover:border-white text-white text-xs font-mono uppercase tracking-wider transition text-center"
+                      onClick={() => navigate(`/gym/${club.slug || club._id || club.id}`)}
+                      className="flex-1 py-3 border border-white/10 hover:border-[#c5a880] hover:text-[#c5a880] text-white text-xs font-mono uppercase tracking-wider transition text-center"
                     >
-                      VIEW DETAILS
+                      VIEW GYM PAGE
                     </button>
                     <button
                       type="button"
@@ -675,10 +677,10 @@ export default function ClubsPage({ onOpenTourModal }) {
                 <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={() => setSelectedClubModal(club)}
-                    className="flex-1 py-3 border border-white/10 hover:border-white text-white text-xs font-mono uppercase tracking-wider transition text-center"
+                    onClick={() => navigate(`/gym/${club.slug || club._id || club.id}`)}
+                    className="flex-1 py-3 border border-white/10 hover:border-[#c5a880] hover:text-[#c5a880] text-white text-xs font-mono uppercase tracking-wider transition text-center"
                   >
-                    VIEW DETAILS
+                    VIEW GYM PAGE
                   </button>
                   <button
                     type="button"

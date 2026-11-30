@@ -199,6 +199,19 @@ export const logoutUser = () => {
 };
 
 /* ================= CLUBS ================= */
+export const fetchGymPublicProfile = async (identifier) => {
+  try {
+    const res = await fetch(`${API_BASE}/clubs/public/${encodeURIComponent(identifier)}`);
+    if (res.ok) {
+      const data = await res.json();
+      return data.data;
+    }
+  } catch (err) {
+    console.warn('[QNOX Client] Gym public profile fetch error:', err.message);
+  }
+  return null;
+};
+
 export const fetchClubs = async () => {
   try {
     const res = await fetch(`${API_BASE}/clubs`);

@@ -6,7 +6,7 @@ import {
   TrendingUp, Calendar, FileText, RefreshCw, MapPin, ExternalLink,
   ChevronRight, Sparkles, Check, Zap, DollarSign, Search, Filter,
   Eye, Lock, Phone, Mail, UserCheck, X, ChevronDown, LogOut,
-  Sliders, Settings, Clock, AlertCircle, Menu
+  Sliders, Settings, Clock, AlertCircle, Menu, QrCode, Share2, Copy
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
@@ -77,6 +77,7 @@ export default function GymOwnerDashboardPage() {
   const [editingMember, setEditingMember] = useState(null);
   const [viewingMemberDossier, setViewingMemberDossier] = useState(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [qrModalBranch, setQrModalBranch] = useState(null);
 
   // Forms
   const [branchForm, setBranchForm] = useState({
@@ -913,6 +914,70 @@ export default function GymOwnerDashboardPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Dedicated Visitor Page & QR Showcase Banner */}
+              {branches.length > 0 && (
+                <div className="p-5 bg-gradient-to-r from-[#121212] via-[#171410] to-[#121212] border border-[#c5a880]/40 rounded-sm shadow-xl space-y-3 font-mono">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center space-x-2 text-[#c5a880]">
+                        <QrCode className="w-4 h-4" />
+                        <span className="text-xs uppercase font-bold tracking-wider">
+                          YOUR DEDICATED GYM VISITOR PAGE & COUNTER QR CODES
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-neutral-300 font-light">
+                        Customers scanning your QR code or opening your link will see <strong>ONLY your gym</strong>, without seeing any other gyms. All memberships bought go directly to your branch.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+                    {branches.map((b) => {
+                      const publicUrl = `${window.location.origin}/gym/${b.slug || b._id}`;
+                      return (
+                        <div key={b._id} className="p-3 bg-[#0a0a0a] border border-white/10 flex items-center justify-between gap-3 text-xs">
+                          <div className="truncate">
+                            <span className="text-white font-bold block truncate">{b.name}</span>
+                            <span className="text-neutral-500 text-[10px] truncate block">{publicUrl}</span>
+                          </div>
+                          <div className="flex items-center space-x-1.5 shrink-0">
+                            <button
+                              onClick={() => {
+                                navigator.clipboard?.writeText(publicUrl);
+                                showToast({ type: 'success', message: `Copied visitor link for ${b.name}!` });
+                              }}
+                              className="px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded text-[10px] flex items-center space-x-1"
+                              title="Copy Visitor URL"
+                            >
+                              <Copy className="w-3 h-3 text-[#c5a880]" />
+                              <span>Copy</span>
+                            </button>
+                            <a
+                              href={`/gym/${b.slug || b._id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1.5 bg-[#c5a880]/20 hover:bg-[#c5a880]/30 text-[#c5a880] rounded text-[10px] flex items-center space-x-1 font-bold"
+                              title="Open Visitor Page"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>Open</span>
+                            </a>
+                            <button
+                              onClick={() => setQrModalBranch(b)}
+                              className="px-2.5 py-1.5 bg-[#c5a880] hover:bg-white text-black rounded text-[10px] flex items-center space-x-1 font-bold"
+                              title="Show QR Code"
+                            >
+                              <QrCode className="w-3 h-3" />
+                              <span>QR</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Branches Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -2135,6 +2200,62 @@ export default function GymOwnerDashboardPage() {
         invoice={selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
       />
+
+      {/* MODAL 9: DEDICATED QR CODE MODAL FOR GYM COUNTER */}
+      {qrModalBranch && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#111] border border-[#c5a880]/60 p-6 sm:p-8 max-w-sm w-full text-center relative shadow-2xl space-y-4 font-mono">
+            <button
+              onClick={() => setQrModalBranch(null)}
+              className="absolute top-4 right-4 p-1 text-neutral-400 hover:text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <span className="text-[10px] tracking-widest text-[#c5a880] uppercase block font-bold">
+              COUNTER SCAN & ONLINE JOINING QR
+            </span>
+            <h3 className="font-serif text-2xl text-white font-bold">{qrModalBranch.name}</h3>
+            <p className="text-xs text-neutral-400">
+              Print this QR code on your reception desk or share on social media. Visitors scanning it will directly open ONLY your gym page.
+            </p>
+
+            <div className="p-4 bg-white rounded-md inline-block my-2 shadow-inner">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                  `${window.location.origin}/gym/${qrModalBranch.slug || qrModalBranch._id}`
+                )}`}
+                alt={`QR Code for ${qrModalBranch.name}`}
+                className="w-48 h-48 object-contain"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <button
+                onClick={() => {
+                  const url = `${window.location.origin}/gym/${qrModalBranch.slug || qrModalBranch._id}`;
+                  navigator.clipboard?.writeText(url);
+                  showToast({ type: 'success', message: 'Visitor page link copied!' });
+                }}
+                className="w-full py-2.5 bg-[#c5a880] hover:bg-white text-black text-xs font-bold uppercase tracking-wider transition flex items-center justify-center space-x-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>COPY VISITOR URL</span>
+              </button>
+
+              <a
+                href={`/gym/${qrModalBranch.slug || qrModalBranch._id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-xs uppercase tracking-wider transition flex items-center justify-center space-x-1.5 border border-neutral-700"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#c5a880]" />
+                <span>PREVIEW LIVE PAGE</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

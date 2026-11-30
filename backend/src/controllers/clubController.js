@@ -308,3 +308,67 @@ exports.assignBranchManager = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get Gym Public Profile & Membership Plans for Dedicated Visitor Page
+// @route   GET /api/clubs/public/:identifier
+// @access  Public
+exports.getGymPublicProfile = async (req, res, next) => {
+  try {
+    const { identifier } = req.params;
+    const mongoose = require('mongoose');
+    let club = null;
+
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      club = await Club.findById(identifier);
+    }
+
+    if (!club) {
+      club = await Club.findOne({
+        $or: [
+          { slug: identifier.toLowerCase() },
+          { name: new RegExp(`^${identifier.replace(/[-_]/g, ' ')}$`, 'i') },
+        ],
+      });
+    }
+
+    if (!club) {
+      club = inMemoryClubs.find(
+        (c) => c.slug === identifier.toLowerCase() || c.id === identifier
+      );
+    }
+
+    if (!club) {
+      return res.status(404).json({
+        success: false,
+        message: `Gym '${identifier}' not found in QNOX ecosystem.`,
+      });
+    }
+
+    const clubObj = typeof club.toObject === 'function' ? club.toObject() : { ...club };
+    clubObj.liveStatus = computeLiveStatus(club);
+
+    const MembershipPlan = require('../models/MembershipPlan');
+    let plans = [];
+    if (club.isCompanyOwned) {
+      plans = await MembershipPlan.find({
+        isActive: true,
+        code: { $in: ['METROPOLITAN', 'OBSIDIAN_BLACK', 'OBSIDIAN'] },
+      });
+    } else {
+      plans = await MembershipPlan.find({
+        isActive: true,
+        code: { $in: ['PARTNER_STANDARD', 'PARTNER_VIP'] },
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        gym: clubObj,
+        plans,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};

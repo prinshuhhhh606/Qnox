@@ -24,6 +24,7 @@ import TrainersPage from '../pages/TrainersPage';
 import PressPage from '../pages/PressPage';
 import JoinAsTrainerPage from '../pages/JoinAsTrainerPage';
 import ApplicationStatusPage from '../pages/ApplicationStatusPage';
+import PublicGymPage from '../pages/PublicGymPage';
 
 // Module Pages
 import CustomerDashboardPage from '../modules/customer/pages/CustomerDashboardPage';
@@ -47,6 +48,8 @@ export default function AppRoutes() {
         <Route path="/press" element={<PressPage />} />
         <Route path="/join-as-trainer" element={<JoinAsTrainerPage />} />
         <Route path="/trainer/application-status" element={<ApplicationStatusPage />} />
+        <Route path="/gym/:identifier" element={<PublicGymPage />} />
+        <Route path="/club/:identifier" element={<PublicGymPage />} />
       </Route>
 
       {/* 2. CUSTOMER PANEL (Protected) */}
