@@ -565,10 +565,10 @@ export default function ClubsPage(props) {
                   <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
                     <button
                       type="button"
-                      onClick={() => navigate(`/gym/${club.slug || club._id || club.id}`)}
+                      onClick={() => setSelectedClubModal(club)}
                       className="flex-1 py-3 border border-white/10 hover:border-[#c5a880] hover:text-[#c5a880] text-white text-xs font-mono uppercase tracking-wider transition text-center"
                     >
-                      VIEW GYM PAGE
+                      EXPLORE DOSSIER
                     </button>
                     <button
                       type="button"
@@ -693,10 +693,10 @@ export default function ClubsPage(props) {
                 <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={() => navigate(`/gym/${club.slug || club._id || club.id}`)}
+                    onClick={() => setSelectedClubModal(club)}
                     className="flex-1 py-3 border border-white/10 hover:border-[#c5a880] hover:text-[#c5a880] text-white text-xs font-mono uppercase tracking-wider transition text-center"
                   >
-                    VIEW GYM PAGE
+                    EXPLORE DOSSIER
                   </button>
                   <button
                     type="button"

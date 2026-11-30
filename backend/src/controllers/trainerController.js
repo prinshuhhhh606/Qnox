@@ -2,7 +2,21 @@ const Trainer = require('../models/Trainer');
 
 exports.getAllTrainers = async (req, res, next) => {
   try {
-    const query = req.query.all === 'true' ? {} : { isActive: true };
+    const { all, organization, branch, scope } = req.query;
+    let query = all === 'true' ? {} : { isActive: true };
+
+    if (organization) {
+      query.organization = organization;
+    } else if (branch) {
+      query.branch = branch;
+    } else if (scope !== 'all' && all !== 'true') {
+      // Official QNOX Super Admin visitor site strictly excludes partner gym resident trainers
+      query.$or = [
+        { organization: null },
+        { organization: { $exists: false } }
+      ];
+    }
+
     const trainers = await Trainer.find(query).sort({ rating: -1, createdAt: 1 });
     res.status(200).json({
       success: true,

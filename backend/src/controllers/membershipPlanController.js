@@ -2,11 +2,18 @@ const MembershipPlan = require('../models/MembershipPlan');
 
 exports.getPlans = async (req, res, next) => {
   try {
-    const { all, scope } = req.query;
+    const { all, scope, organization } = req.query;
     let query = all === 'true' ? {} : { isActive: true };
-    if (scope !== 'all') {
+
+    if (organization) {
+      query.organization = organization;
+    } else if (scope !== 'all' && all !== 'true') {
       // Official QNOX site displays exclusively company flagship tiers
       query.code = { $nin: ['PARTNER_STANDARD', 'PARTNER_VIP'] };
+      query.$or = [
+        { organization: null },
+        { organization: { $exists: false } }
+      ];
     }
     let plans = await MembershipPlan.find(query).sort({ createdAt: 1 });
 
