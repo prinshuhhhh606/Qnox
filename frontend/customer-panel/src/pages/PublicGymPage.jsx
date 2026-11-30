@@ -17,6 +17,7 @@ export default function PublicGymPage() {
   const [loading, setLoading] = useState(true);
   const [gym, setGym] = useState(null);
   const [plans, setPlans] = useState([]);
+  const [accessStatus, setAccessStatus] = useState(null);
   const [duration, setDuration] = useState('monthly');
   const [showQrModal, setShowQrModal] = useState(false);
 
@@ -28,6 +29,7 @@ export default function PublicGymPage() {
         if (data && data.gym) {
           setGym(data.gym);
           setPlans(data.plans || []);
+          setAccessStatus(data.accessStatus || null);
         } else {
           setGym(null);
         }
@@ -122,38 +124,65 @@ export default function PublicGymPage() {
 
         <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 relative z-10 space-y-6">
           {/* Badges Bar */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="px-3 py-1 bg-emerald-950/80 border border-emerald-500/60 text-emerald-400 font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              {gym.status || 'OPEN NOW'}
-            </span>
+          {(() => {
+            const isApproved = gym.isCompanyOwned || gym.verificationStatus === 'APPROVED' || gym.verificationStatus === 'ACTIVE';
+            const isFullyUnlocked = gym.isCompanyOwned || (accessStatus ? accessStatus.isFullyUnlocked : isApproved);
 
-            {gym.isCompanyOwned ? (
-              <span className="px-3 py-1 bg-[#c5a880]/20 border border-[#c5a880]/60 text-[#c5a880] font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5" /> QNOX COMPANY FLAGSHIP
-              </span>
-            ) : (
-              <span className="px-3 py-1 bg-cyan-950/80 border border-cyan-500/50 text-cyan-300 font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED SAAS PARTNER GYM
-              </span>
-            )}
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="px-3 py-1 bg-emerald-950/80 border border-emerald-500/60 text-emerald-400 font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    {gym.status || 'OPEN NOW'}
+                  </span>
 
-            <button
-              onClick={handleShareLink}
-              className="ml-auto px-3.5 py-1.5 bg-white/5 hover:bg-white/15 border border-white/10 text-neutral-300 hover:text-white font-mono text-[11px] tracking-wider uppercase transition flex items-center gap-1.5"
-            >
-              <Share2 className="w-3.5 h-3.5 text-[#c5a880]" />
-              <span>Share Page</span>
-            </button>
+                  {gym.isCompanyOwned ? (
+                    <span className="px-3 py-1 bg-[#c5a880]/20 border border-[#c5a880]/60 text-[#c5a880] font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5" /> QNOX COMPANY FLAGSHIP
+                    </span>
+                  ) : isFullyUnlocked ? (
+                    <span className="px-3 py-1 bg-cyan-950/80 border border-cyan-500/50 text-cyan-300 font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED SAAS PARTNER GYM
+                    </span>
+                  ) : (
+                    <span className="px-3 py-1 bg-amber-950/80 border border-amber-500/60 text-amber-300 font-mono text-[10px] font-bold tracking-widest uppercase flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" /> AWAITING SUPER ADMIN APPROVAL / SAAS LICENSE
+                    </span>
+                  )}
 
-            <button
-              onClick={() => setShowQrModal(true)}
-              className="px-3.5 py-1.5 bg-[#c5a880]/10 hover:bg-[#c5a880]/25 border border-[#c5a880]/40 text-[#c5a880] font-mono text-[11px] tracking-wider uppercase transition flex items-center gap-1.5"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>QR Code</span>
-            </button>
-          </div>
+                  <button
+                    onClick={handleShareLink}
+                    className="ml-auto px-3.5 py-1.5 bg-white/5 hover:bg-white/15 border border-white/10 text-neutral-300 hover:text-white font-mono text-[11px] tracking-wider uppercase transition flex items-center gap-1.5"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#c5a880]" />
+                    <span>Share Page</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShowQrModal(true)}
+                    className="px-3.5 py-1.5 bg-[#c5a880]/10 hover:bg-[#c5a880]/25 border border-[#c5a880]/40 text-[#c5a880] font-mono text-[11px] tracking-wider uppercase transition flex items-center gap-1.5"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>QR Code</span>
+                  </button>
+                </div>
+
+                {!isFullyUnlocked && (
+                  <div className="p-4 bg-amber-950/40 border border-amber-500/40 rounded-sm font-mono text-xs text-amber-200 flex items-start space-x-3">
+                    <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-amber-300 block uppercase font-bold tracking-wider mb-0.5">
+                        SUPER ADMIN CERTIFICATION & SAAS LICENSE PENDING
+                      </strong>
+                      <p className="text-[11px] text-neutral-300 leading-relaxed font-light">
+                        {accessStatus?.gatingReason || 'This gym sanctuary has been submitted to QNOX and is awaiting Super Admin verification and active SaaS platform license. Public residency passes and automated check-ins will unlock as soon as certification is completed.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Title & Tagline */}
           <div className="space-y-3">
@@ -324,28 +353,39 @@ export default function PublicGymPage() {
                 </div>
 
                 <div className="pt-4 border-t border-white/10 space-y-2">
-                  <button
-                    onClick={() => {
-                      if (onSelectPlanForCheckout) {
-                        onSelectPlanForCheckout(
-                          {
-                            ...tier,
-                            targetBranch: gym,
-                            isPartnerGym: !gym.isCompanyOwned,
-                          },
-                          duration
-                        );
-                      }
-                    }}
-                    className={`w-full py-4 text-xs font-bold uppercase tracking-[0.2em] transition-all flex items-center justify-center space-x-2 ${
-                      isHighlight
-                        ? 'bg-[#c5a880] hover:bg-white text-black shadow-lg'
-                        : 'border border-white/20 hover:bg-[#c5a880] hover:text-black text-white'
-                    }`}
-                  >
-                    <span>JOIN {gym.name.toUpperCase()} NOW</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  {(() => {
+                    const isApproved = gym.isCompanyOwned || gym.verificationStatus === 'APPROVED' || gym.verificationStatus === 'ACTIVE';
+                    const isFullyUnlocked = gym.isCompanyOwned || (accessStatus ? accessStatus.isFullyUnlocked : isApproved);
+
+                    return (
+                      <button
+                        disabled={!isFullyUnlocked}
+                        onClick={() => {
+                          if (!isFullyUnlocked) return;
+                          if (onSelectPlanForCheckout) {
+                            onSelectPlanForCheckout(
+                              {
+                                ...tier,
+                                targetBranch: gym,
+                                isPartnerGym: !gym.isCompanyOwned,
+                              },
+                              duration
+                            );
+                          }
+                        }}
+                        className={`w-full py-4 text-xs font-bold uppercase tracking-[0.2em] transition-all flex items-center justify-center space-x-2 ${
+                          !isFullyUnlocked
+                            ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed border border-white/10'
+                            : isHighlight
+                            ? 'bg-[#c5a880] hover:bg-white text-black shadow-lg cursor-pointer'
+                            : 'border border-white/20 hover:bg-[#c5a880] hover:text-black text-white cursor-pointer'
+                        }`}
+                      >
+                        <span>{isFullyUnlocked ? `JOIN ${gym.name.toUpperCase()} NOW` : 'CERTIFICATION PENDING'}</span>
+                        {isFullyUnlocked && <ArrowRight className="w-3.5 h-3.5" />}
+                      </button>
+                    );
+                  })()}
 
                   <button
                     onClick={() => onOpenTourModal && onOpenTourModal(gym.name, tier.name)}

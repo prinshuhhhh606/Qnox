@@ -915,6 +915,104 @@ export default function GymOwnerDashboardPage() {
                 </div>
               </div>
 
+              {/* TWO PREREQUISITES BANNER: 1. SUPER ADMIN APPROVAL + 2. SAAS SUBSCRIPTION */}
+              {(() => {
+                const isOrgSubActive = subscription?.status === 'Active' || org?.subscriptionStatus === 'ACTIVE' || org?.status === 'Active';
+                const hasApprovedBranch = branches.some((b) => b.verificationStatus === 'APPROVED' || b.verificationStatus === 'ACTIVE');
+                const isFullyCertified = isOrgSubActive && hasApprovedBranch;
+
+                return (
+                  <div className="p-5 bg-[#0e0e0e] border border-white/10 rounded-sm shadow-xl space-y-4 font-mono">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-white/10 pb-3">
+                      <div>
+                        <div className="flex items-center space-x-2 text-white">
+                          <Shield className="w-4 h-4 text-[#c5a880]" />
+                          <span className="text-xs uppercase font-bold tracking-wider">
+                            PLATFORM ACTIVATION & CERTIFICATION STATUS
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-400 mt-0.5 font-light">
+                          Your dedicated gym visitor website and front-counter QR codes require both Super Admin approval and an active SaaS platform subscription.
+                        </p>
+                      </div>
+                      <span
+                        className={`px-3 py-1 text-[10px] uppercase font-bold tracking-widest rounded-full border ${
+                          isFullyCertified
+                            ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-400'
+                            : 'bg-amber-950/80 border-amber-500/50 text-amber-300'
+                        }`}
+                      >
+                        {isFullyCertified ? '● FULLY CERTIFIED & LIVE' : '○ ACTIVATION IN PROGRESS'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Prerequisite 1: Super Admin Approval */}
+                      <div className="p-4 bg-[#141414] border border-white/5 rounded space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-neutral-400 uppercase tracking-widest">
+                            STEP 1: SUPER ADMIN APPROVAL
+                          </span>
+                          {hasApprovedBranch ? (
+                            <span className="px-2 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-500/40 text-[9px] font-bold uppercase rounded">
+                              APPROVED
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 bg-amber-950 text-amber-300 border border-amber-500/40 text-[9px] font-bold uppercase rounded">
+                              UNDER REVIEW
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-serif text-white">
+                          Facility Dossier & 10KM Territory Policy
+                        </h4>
+                        <p className="text-[11px] text-neutral-400 leading-relaxed font-light">
+                          {hasApprovedBranch
+                            ? 'Super Admin has verified your facility documents and guaranteed geographical territory protection.'
+                            : 'Your gym documents are currently being audited by Super Admin luxury concierge.'}
+                        </p>
+                      </div>
+
+                      {/* Prerequisite 2: SaaS Platform Subscription */}
+                      <div className="p-4 bg-[#141414] border border-white/5 rounded space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-neutral-400 uppercase tracking-widest">
+                            STEP 2: SAAS PLATFORM SUBSCRIPTION
+                          </span>
+                          {isOrgSubActive ? (
+                            <span className="px-2 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-500/40 text-[9px] font-bold uppercase rounded">
+                              ACTIVE LICENSE
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 bg-red-950 text-red-400 border border-red-500/40 text-[9px] font-bold uppercase rounded">
+                              SUBSCRIPTION REQUIRED
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-serif text-white">
+                          {subscription?.planName || 'QNOX Platform License'}
+                        </h4>
+                        <p className="text-[11px] text-neutral-400 leading-relaxed font-light">
+                          {isOrgSubActive
+                            ? `Active subscription enables turnstile check-ins, member invoicing, and your custom visitor microsite.`
+                            : 'Select a monthly/yearly SaaS plan to activate your public website, counter QR codes, and member management.'}
+                        </p>
+                        {!isOrgSubActive && (
+                          <button
+                            type="button"
+                            onClick={() => setShowUpgradeModal(true)}
+                            className="mt-2 px-3 py-1.5 bg-[#c5a880] hover:bg-white text-black text-[10px] font-bold uppercase tracking-wider rounded transition flex items-center space-x-1 cursor-pointer"
+                          >
+                            <Zap className="w-3 h-3" />
+                            <span>ACTIVATE SAAS SUBSCRIPTION</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Dedicated Visitor Page & QR Showcase Banner */}
               {branches.length > 0 && (
                 <div className="p-5 bg-gradient-to-r from-[#121212] via-[#171410] to-[#121212] border border-[#c5a880]/40 rounded-sm shadow-xl space-y-3 font-mono">
@@ -935,42 +1033,79 @@ export default function GymOwnerDashboardPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-white/10">
                     {branches.map((b) => {
                       const publicUrl = `${window.location.origin}/gym/${b.slug || b._id}`;
+                      const isBranchApproved = b.verificationStatus === 'APPROVED' || b.verificationStatus === 'ACTIVE';
+                      const isSubActive = subscription?.status === 'Active' || org?.subscriptionStatus === 'ACTIVE' || org?.status === 'Active';
+                      const isUnlocked = isBranchApproved && isSubActive;
+
                       return (
-                        <div key={b._id} className="p-3 bg-[#0a0a0a] border border-white/10 flex items-center justify-between gap-3 text-xs">
-                          <div className="truncate">
-                            <span className="text-white font-bold block truncate">{b.name}</span>
-                            <span className="text-neutral-500 text-[10px] truncate block">{publicUrl}</span>
+                        <div key={b._id} className="p-3 bg-[#0a0a0a] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                          <div className="truncate w-full sm:w-auto">
+                            <div className="flex items-center space-x-2">
+                              <span className="text-white font-bold block truncate">{b.name}</span>
+                              <span className={`px-1.5 py-0.2 text-[9px] uppercase font-bold rounded ${
+                                isUnlocked
+                                  ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
+                                  : 'bg-amber-950 text-amber-300 border border-amber-500/40'
+                              }`}>
+                                {isUnlocked ? 'LIVE' : 'LOCKED'}
+                              </span>
+                            </div>
+                            <span className="text-neutral-500 text-[10px] truncate block mt-0.5">{publicUrl}</span>
+                            {!isUnlocked && (
+                              <span className="text-[10px] text-amber-400/90 block mt-0.5">
+                                {!isBranchApproved && !isSubActive
+                                  ? 'Requires Super Admin Approval & Active SaaS Subscription'
+                                  : !isBranchApproved
+                                  ? 'Awaiting Super Admin Approval'
+                                  : 'Requires Active SaaS Subscription'}
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center space-x-1.5 shrink-0">
-                            <button
-                              onClick={() => {
-                                navigator.clipboard?.writeText(publicUrl);
-                                showToast({ type: 'success', message: `Copied visitor link for ${b.name}!` });
-                              }}
-                              className="px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded text-[10px] flex items-center space-x-1"
-                              title="Copy Visitor URL"
-                            >
-                              <Copy className="w-3 h-3 text-[#c5a880]" />
-                              <span>Copy</span>
-                            </button>
-                            <a
-                              href={`/gym/${b.slug || b._id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="px-2.5 py-1.5 bg-[#c5a880]/20 hover:bg-[#c5a880]/30 text-[#c5a880] rounded text-[10px] flex items-center space-x-1 font-bold"
-                              title="Open Visitor Page"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>Open</span>
-                            </a>
-                            <button
-                              onClick={() => setQrModalBranch(b)}
-                              className="px-2.5 py-1.5 bg-[#c5a880] hover:bg-white text-black rounded text-[10px] flex items-center space-x-1 font-bold"
-                              title="Show QR Code"
-                            >
-                              <QrCode className="w-3 h-3" />
-                              <span>QR</span>
-                            </button>
+                            {isUnlocked ? (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(publicUrl);
+                                    showToast({ type: 'success', message: `Copied visitor link for ${b.name}!` });
+                                  }}
+                                  className="px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded text-[10px] flex items-center space-x-1 cursor-pointer"
+                                  title="Copy Visitor URL"
+                                >
+                                  <Copy className="w-3 h-3 text-[#c5a880]" />
+                                  <span>Copy</span>
+                                </button>
+                                <a
+                                  href={`/gym/${b.slug || b._id}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="px-2.5 py-1.5 bg-[#c5a880]/20 hover:bg-[#c5a880]/30 text-[#c5a880] rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
+                                  title="Open Visitor Page"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>Open</span>
+                                </a>
+                                <button
+                                  onClick={() => setQrModalBranch(b)}
+                                  className="px-2.5 py-1.5 bg-[#c5a880] hover:bg-white text-black rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
+                                  title="Show QR Code"
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  <span>QR</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  if (!isSubActive) setShowUpgradeModal(true);
+                                  else showToast({ type: 'info', message: 'Facility is undergoing review by Super Admin.' });
+                                }}
+                                className="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
+                              >
+                                <Lock className="w-3 h-3" />
+                                <span>{!isSubActive ? 'Activate SaaS' : 'Under Review'}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

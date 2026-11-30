@@ -328,10 +328,15 @@ exports.getGymPublicProfile = async (req, res, next) => {
   try {
     const { identifier } = req.params;
     const mongoose = require('mongoose');
+    const Organization = require('../models/Organization');
+    const OrganizationSubscription = require('../models/OrganizationSubscription');
     let club = null;
 
     if (mongoose.Types.ObjectId.isValid(identifier)) {
-      club = await Club.findById(identifier);
+      club = await Club.findById(identifier).populate({
+        path: 'organization',
+        populate: { path: 'subscription' },
+      });
     }
 
     if (!club) {
@@ -340,6 +345,9 @@ exports.getGymPublicProfile = async (req, res, next) => {
           { slug: identifier.toLowerCase() },
           { name: new RegExp(`^${identifier.replace(/[-_]/g, ' ')}$`, 'i') },
         ],
+      }).populate({
+        path: 'organization',
+        populate: { path: 'subscription' },
       });
     }
 
@@ -358,6 +366,38 @@ exports.getGymPublicProfile = async (req, res, next) => {
 
     const clubObj = typeof club.toObject === 'function' ? club.toObject() : { ...club };
     clubObj.liveStatus = computeLiveStatus(club);
+
+    // Evaluate Super Admin Approval and SaaS Platform Subscription Gating
+    let isApproved = true;
+    let isSubscribed = true;
+    let gatingReason = '';
+
+    if (!club.isCompanyOwned) {
+      // 1. Super Admin Approval Check
+      isApproved = club.verificationStatus === 'APPROVED' || club.verificationStatus === 'ACTIVE';
+
+      // 2. Super Admin SaaS Platform Subscription Check
+      if (club.organization) {
+        const org = club.organization;
+        const sub = org.subscription;
+        const orgSubActive = org.subscriptionStatus === 'ACTIVE' || org.status === 'Active';
+        const subDocActive = sub ? sub.status === 'Active' : false;
+        isSubscribed = orgSubActive || subDocActive;
+      } else {
+        // Without organization binding, subscription cannot be verified
+        isSubscribed = false;
+      }
+
+      if (!isApproved && !isSubscribed) {
+        gatingReason = 'Awaiting Super Admin Approval and Active SaaS Subscription.';
+      } else if (!isApproved) {
+        gatingReason = 'Awaiting Super Admin Facility Verification & Pre-Approval.';
+      } else if (!isSubscribed) {
+        gatingReason = 'Awaiting Active SaaS Platform Subscription from Super Admin.';
+      }
+    }
+
+    const isFullyUnlocked = isApproved && isSubscribed;
 
     const MembershipPlan = require('../models/MembershipPlan');
     let plans = [];
@@ -378,6 +418,12 @@ exports.getGymPublicProfile = async (req, res, next) => {
       data: {
         gym: clubObj,
         plans,
+        accessStatus: {
+          isFullyUnlocked,
+          isApproved,
+          isSubscribed,
+          gatingReason,
+        },
       },
     });
   } catch (error) {
