@@ -1,5 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { MapPin, Clock, ArrowUpRight, Check, Sparkles, Search, Compass, Phone, Mail, ExternalLink, X, Shield } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  MapPin, Clock, ArrowUpRight, Check, Sparkles, Search, Compass,
+  Phone, Mail, ExternalLink, X, Shield, ChevronLeft, ChevronRight,
+  SlidersHorizontal, LayoutGrid
+} from 'lucide-react';
 import { fetchClubs } from '../services/api';
 
 const defaultClubs = [
@@ -197,6 +201,65 @@ export default function ClubsPage({ onOpenTourModal }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClubModal, setSelectedClubModal] = useState(null);
 
+  // Horizontal Slider & View Mode States
+  const sliderRef = useRef(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [startX, setStartX] = useState(0);
+  const [dragScrollLeft, setDragScrollLeft] = useState(0);
+  const [viewMode, setViewMode] = useState('slider'); // 'slider' | 'grid'
+
+  const updateScrollMetrics = () => {
+    if (!sliderRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = sliderRef.current;
+    setCanScrollLeft(scrollLeft > 15);
+    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 15);
+    const maxScroll = scrollWidth - clientWidth;
+    if (maxScroll > 0) {
+      setScrollProgress((scrollLeft / maxScroll) * 100);
+    }
+  };
+
+  const slideLeft = () => {
+    if (sliderRef.current) {
+      sliderRef.current.scrollBy({ left: -420, behavior: 'smooth' });
+    }
+  };
+
+  const slideRight = () => {
+    if (sliderRef.current) {
+      sliderRef.current.scrollBy({ left: 420, behavior: 'smooth' });
+    }
+  };
+
+  const handleMouseDown = (e) => {
+    if (!sliderRef.current) return;
+    setIsDragging(true);
+    setStartX(e.pageX - sliderRef.current.offsetLeft);
+    setDragScrollLeft(sliderRef.current.scrollLeft);
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isDragging || !sliderRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - sliderRef.current.offsetLeft;
+    const walk = (x - startX) * 1.5;
+    sliderRef.current.scrollLeft = dragScrollLeft - walk;
+  };
+
+  const stopDragging = () => setIsDragging(false);
+
+  useEffect(() => {
+    const timer = setTimeout(updateScrollMetrics, 120);
+    window.addEventListener('resize', updateScrollMetrics);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateScrollMetrics);
+    };
+  }, [filteredClubs, viewMode]);
+
   useEffect(() => {
     const loadClubs = async () => {
       try {
@@ -315,113 +378,320 @@ export default function ClubsPage({ onOpenTourModal }) {
           </div>
         </div>
 
-        {/* Results Counter */}
-        <div className="pt-6 pb-8 flex items-center justify-between text-xs text-neutral-400 font-mono">
-          <span>SHOWING {filteredClubs.length} OF {clubs.length} SANCTUARIES</span>
-          <span>MAYFAIR &bull; SOHO &bull; CANARY WHARF &bull; MARYLEBONE &bull; CHELSEA</span>
+        {/* Results Counter & Horizontal Slider Navigation Controls */}
+        <div className="pt-6 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 mb-8 font-mono text-xs text-neutral-400">
+          <div className="flex items-center space-x-3">
+            <span className="text-white font-bold tracking-wider">SHOWING {filteredClubs.length} OF {clubs.length} SANCTUARIES</span>
+            <span className="text-neutral-600">&bull;</span>
+            <span className="text-[11px] text-[#c5a880] tracking-widest hidden md:inline">MAYFAIR &bull; SOHO &bull; CHELSEA &bull; OBSIDIAN &bull; INDORE</span>
+          </div>
+
+          <div className="flex items-center space-x-3 self-end sm:self-auto">
+            {/* View Mode Switcher */}
+            <div className="flex items-center bg-[#0e0e0e] border border-white/10 p-0.5 mr-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('slider')}
+                title="Horizontal Slider Mode"
+                className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1.5 transition ${
+                  viewMode === 'slider'
+                    ? 'bg-[#c5a880] text-black shadow-md'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>SLIDER</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                title="Grid Directory Mode"
+                className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1.5 transition ${
+                  viewMode === 'grid'
+                    ? 'bg-[#c5a880] text-black shadow-md'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                <span>GRID</span>
+              </button>
+            </div>
+
+            {/* Slider Navigation Arrows (Active in Slider Mode) */}
+            {viewMode === 'slider' && (
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={slideLeft}
+                  disabled={!canScrollLeft}
+                  aria-label="Previous Sanctuary"
+                  className={`w-9 h-9 border flex items-center justify-center transition-all ${
+                    canScrollLeft
+                      ? 'border-white/30 text-white hover:border-[#c5a880] hover:text-[#c5a880] hover:bg-[#c5a880]/10'
+                      : 'border-white/10 text-neutral-600 cursor-not-allowed'
+                  }`}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={slideRight}
+                  disabled={!canScrollRight}
+                  aria-label="Next Sanctuary"
+                  className={`w-9 h-9 border flex items-center justify-center transition-all ${
+                    canScrollRight
+                      ? 'border-white/30 text-white hover:border-[#c5a880] hover:text-[#c5a880] hover:bg-[#c5a880]/10'
+                      : 'border-white/10 text-neutral-600 cursor-not-allowed'
+                  }`}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Clubs Directory Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredClubs.map((club) => (
+        {/* Clubs Showcase: Horizontal Slider OR Grid View */}
+        {viewMode === 'slider' ? (
+          <div>
             <div
-              key={club.slug || club.name}
-              className="group bg-[#0a0a0a] border border-white/10 hover:border-[#c5a880]/60 transition-all duration-500 flex flex-col justify-between"
+              ref={sliderRef}
+              onScroll={updateScrollMetrics}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={stopDragging}
+              onMouseLeave={stopDragging}
+              style={{
+                scrollbarWidth: 'none',
+                msOverflowStyle: 'none',
+              }}
+              className={`flex gap-6 overflow-x-auto pb-4 scroll-smooth snap-x snap-mandatory select-none ${
+                isDragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
             >
-              <div>
-                {/* Photo with zoom & status badge */}
-                <div className="relative aspect-[16/11] overflow-hidden bg-neutral-900">
-                  <img
-                    src={club.heroImage}
-                    alt={club.name}
-                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              {filteredClubs.map((club) => (
+                <div
+                  key={club.slug || club.name}
+                  className="w-[310px] sm:w-[370px] md:w-[420px] shrink-0 snap-start group bg-[#0a0a0a] border border-white/10 hover:border-[#c5a880]/60 transition-all duration-500 flex flex-col justify-between"
+                >
+                  <div>
+                    {/* Photo with zoom & status badge */}
+                    <div className="relative aspect-[16/11] overflow-hidden bg-neutral-900">
+                      <img
+                        src={club.heroImage}
+                        alt={club.name}
+                        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 pointer-events-none"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
+
+                      {/* Status Tag */}
+                      <div className="absolute top-4 left-4 flex items-center space-x-1.5">
+                        <span className="text-[9px] px-2.5 py-1 bg-black/80 backdrop-blur-md text-[#c5a880] font-mono tracking-widest uppercase border border-white/10">
+                          {club.status || 'OPEN'}
+                        </span>
+                        {!club.isCompanyOwned && (
+                          <span className="text-[8px] px-2 py-0.5 bg-[#c5a880] text-black font-mono font-bold tracking-widest uppercase">
+                            PARTNER
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Location Pin */}
+                      <div className="absolute bottom-4 left-4 right-4 flex items-center space-x-2 text-white text-xs font-mono">
+                        <MapPin className="w-3.5 h-3.5 text-[#c5a880] shrink-0" />
+                        <span className="truncate">{club.location}</span>
+                      </div>
+                    </div>
+
+                    {/* Body Content */}
+                    <div className="p-6 sm:p-7">
+                      <h3 className="font-serif text-2xl text-white font-normal group-hover:text-[#c5a880] transition-colors mb-2">
+                        {club.name}
+                      </h3>
+                      <p className="text-xs text-neutral-400 font-light leading-relaxed mb-6 line-clamp-3">
+                        {club.description}
+                      </p>
+
+                      {/* Address and Hours */}
+                      <div className="space-y-2 border-t border-white/5 pt-4 mb-6 text-xs text-neutral-400 font-mono">
+                        <div className="flex items-start space-x-2">
+                          <Compass className="w-3.5 h-3.5 text-[#c5a880] shrink-0 mt-0.5" />
+                          <span className="truncate">{club.address}</span>
+                        </div>
+                        <div className="flex items-start space-x-2">
+                          <Clock className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+                          <span className="text-[11px]">{club.hours}</span>
+                        </div>
+                      </div>
+
+                      {/* Amenities Highlights */}
+                      <div className="flex flex-wrap gap-1.5 mb-6">
+                        {club.features?.pool && (
+                          <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                            25m Slate Pool
+                          </span>
+                        )}
+                        {club.features?.altitudeChamber && (
+                          <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                            Altitude 3000m
+                          </span>
+                        )}
+                        {club.features?.cryotherapy && (
+                          <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                            -110°C Cryo Lab
+                          </span>
+                        )}
+                        {club.features?.valetParking && (
+                          <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                            Valet Parking
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedClubModal(club)}
+                      className="flex-1 py-3 border border-white/10 hover:border-white text-white text-xs font-mono uppercase tracking-wider transition text-center"
+                    >
+                      VIEW DETAILS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTourModal(club.name)}
+                      className="flex-1 py-3 bg-[#c5a880] hover:bg-white text-black text-xs font-bold uppercase tracking-wider transition text-center"
+                    >
+                      REQUEST TOUR
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Horizontal Slider Progress Bar & Controls */}
+            <div className="mt-8 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-white/10 text-[11px] font-mono text-neutral-500">
+              <span className="tracking-widest uppercase flex items-center gap-2">
+                <span className="inline-block w-2 h-2 rounded-full bg-[#c5a880] animate-ping" />
+                DRAG, SWIPE, OR CLICK ARROWS TO BROWSE PORTFOLIO
+              </span>
+              <div className="flex items-center space-x-3 w-full sm:w-auto">
+                <span className="text-neutral-400 font-bold">{Math.round(scrollProgress)}%</span>
+                <div className="flex-1 sm:w-44 h-1 bg-white/10 overflow-hidden rounded-full">
+                  <div
+                    className="h-full bg-[#c5a880] transition-all duration-300"
+                    style={{ width: `${Math.max(15, scrollProgress)}%` }}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
-
-                  {/* Status Tag */}
-                  <div className="absolute top-4 left-4 flex items-center space-x-1.5">
-                    <span className="text-[9px] px-2.5 py-1 bg-black/80 backdrop-blur-md text-[#c5a880] font-mono tracking-widest uppercase border border-white/10">
-                      {club.status || 'OPEN'}
-                    </span>
-                    {!club.isCompanyOwned && (
-                      <span className="text-[8px] px-2 py-0.5 bg-[#c5a880] text-black font-mono font-bold tracking-widest uppercase">
-                        PARTNER
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Location Pin */}
-                  <div className="absolute bottom-4 left-4 right-4 flex items-center space-x-2 text-white text-xs font-mono">
-                    <MapPin className="w-3.5 h-3.5 text-[#c5a880] shrink-0" />
-                    <span className="truncate">{club.location}</span>
-                  </div>
                 </div>
-
-                {/* Body Content */}
-                <div className="p-6 sm:p-7">
-                  <h3 className="font-serif text-2xl text-white font-normal group-hover:text-[#c5a880] transition-colors mb-2">
-                    {club.name}
-                  </h3>
-                  <p className="text-xs text-neutral-400 font-light leading-relaxed mb-6 line-clamp-3">
-                    {club.description}
-                  </p>
-
-                  {/* Address and Hours */}
-                  <div className="space-y-2 border-t border-white/5 pt-4 mb-6 text-xs text-neutral-400 font-mono">
-                    <div className="flex items-start space-x-2">
-                      <Compass className="w-3.5 h-3.5 text-[#c5a880] shrink-0 mt-0.5" />
-                      <span className="truncate">{club.address}</span>
-                    </div>
-                    <div className="flex items-start space-x-2">
-                      <Clock className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
-                      <span className="text-[11px]">{club.hours}</span>
-                    </div>
-                  </div>
-
-                  {/* Amenities Highlights */}
-                  <div className="flex flex-wrap gap-1.5 mb-6">
-                    {club.features?.pool && (
-                      <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
-                        25m Slate Pool
-                      </span>
-                    )}
-                    {club.features?.altitudeChamber && (
-                      <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
-                        Altitude 3000m
-                      </span>
-                    )}
-                    {club.features?.cryotherapy && (
-                      <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
-                        -110°C Cryo Lab
-                      </span>
-                    )}
-                    {club.features?.valetParking && (
-                      <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
-                        Valet Parking
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
-                <button
-                  onClick={() => setSelectedClubModal(club)}
-                  className="flex-1 py-3 border border-white/10 hover:border-white text-white text-xs font-mono uppercase tracking-wider transition text-center"
-                >
-                  VIEW DETAILS
-                </button>
-                <button
-                  onClick={() => onOpenTourModal(club.name)}
-                  className="flex-1 py-3 bg-[#c5a880] hover:bg-white text-black text-xs font-bold uppercase tracking-wider transition text-center"
-                >
-                  REQUEST TOUR
-                </button>
               </div>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {filteredClubs.map((club) => (
+              <div
+                key={club.slug || club.name}
+                className="group bg-[#0a0a0a] border border-white/10 hover:border-[#c5a880]/60 transition-all duration-500 flex flex-col justify-between"
+              >
+                <div>
+                  {/* Photo with zoom & status badge */}
+                  <div className="relative aspect-[16/11] overflow-hidden bg-neutral-900">
+                    <img
+                      src={club.heroImage}
+                      alt={club.name}
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
+
+                    {/* Status Tag */}
+                    <div className="absolute top-4 left-4 flex items-center space-x-1.5">
+                      <span className="text-[9px] px-2.5 py-1 bg-black/80 backdrop-blur-md text-[#c5a880] font-mono tracking-widest uppercase border border-white/10">
+                        {club.status || 'OPEN'}
+                      </span>
+                      {!club.isCompanyOwned && (
+                        <span className="text-[8px] px-2 py-0.5 bg-[#c5a880] text-black font-mono font-bold tracking-widest uppercase">
+                          PARTNER
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Location Pin */}
+                    <div className="absolute bottom-4 left-4 right-4 flex items-center space-x-2 text-white text-xs font-mono">
+                      <MapPin className="w-3.5 h-3.5 text-[#c5a880] shrink-0" />
+                      <span className="truncate">{club.location}</span>
+                    </div>
+                  </div>
+
+                  {/* Body Content */}
+                  <div className="p-6 sm:p-7">
+                    <h3 className="font-serif text-2xl text-white font-normal group-hover:text-[#c5a880] transition-colors mb-2">
+                      {club.name}
+                    </h3>
+                    <p className="text-xs text-neutral-400 font-light leading-relaxed mb-6 line-clamp-3">
+                      {club.description}
+                    </p>
+
+                    {/* Address and Hours */}
+                    <div className="space-y-2 border-t border-white/5 pt-4 mb-6 text-xs text-neutral-400 font-mono">
+                      <div className="flex items-start space-x-2">
+                        <Compass className="w-3.5 h-3.5 text-[#c5a880] shrink-0 mt-0.5" />
+                        <span className="truncate">{club.address}</span>
+                      </div>
+                      <div className="flex items-start space-x-2">
+                        <Clock className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+                        <span className="text-[11px]">{club.hours}</span>
+                      </div>
+                    </div>
+
+                    {/* Amenities Highlights */}
+                    <div className="flex flex-wrap gap-1.5 mb-6">
+                      {club.features?.pool && (
+                        <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                          25m Slate Pool
+                        </span>
+                      )}
+                      {club.features?.altitudeChamber && (
+                        <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                          Altitude 3000m
+                        </span>
+                      )}
+                      {club.features?.cryotherapy && (
+                        <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                          -110°C Cryo Lab
+                        </span>
+                      )}
+                      {club.features?.valetParking && (
+                        <span className="text-[10px] px-2 py-0.5 bg-neutral-900 border border-white/5 text-neutral-300">
+                          Valet Parking
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="p-6 sm:p-7 pt-0 border-t border-white/5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClubModal(club)}
+                    className="flex-1 py-3 border border-white/10 hover:border-white text-white text-xs font-mono uppercase tracking-wider transition text-center"
+                  >
+                    VIEW DETAILS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTourModal(club.name)}
+                    className="flex-1 py-3 bg-[#c5a880] hover:bg-white text-black text-xs font-bold uppercase tracking-wider transition text-center"
+                  >
+                    REQUEST TOUR
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Club Details Modal */}
