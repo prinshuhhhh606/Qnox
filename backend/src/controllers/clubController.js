@@ -69,11 +69,13 @@ exports.getAllClubs = async (req, res, next) => {
       // Enterprise filter: Public site shows only company-owned clubs OR approved, active, published partner branches
       const publicFilter = {
         $or: [
-          { isCompanyOwned: true, isActive: true },
+          { isCompanyOwned: true, isActive: { $ne: false } },
+          { gymType: 'Company-Owned', isActive: { $ne: false } },
           {
             verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
             operationalStatus: 'ACTIVE',
             publicationStatus: 'PUBLISHED',
+            isActive: { $ne: false },
           },
         ],
       };
