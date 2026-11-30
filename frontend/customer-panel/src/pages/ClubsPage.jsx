@@ -339,10 +339,15 @@ export default function ClubsPage({ onOpenTourModal }) {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
 
                   {/* Status Tag */}
-                  <div className="absolute top-4 left-4">
+                  <div className="absolute top-4 left-4 flex items-center space-x-1.5">
                     <span className="text-[9px] px-2.5 py-1 bg-black/80 backdrop-blur-md text-[#c5a880] font-mono tracking-widest uppercase border border-white/10">
                       {club.status || 'OPEN'}
                     </span>
+                    {!club.isCompanyOwned && (
+                      <span className="text-[8px] px-2 py-0.5 bg-[#c5a880] text-black font-mono font-bold tracking-widest uppercase">
+                        PARTNER
+                      </span>
+                    )}
                   </div>
 
                   {/* Location Pin */}

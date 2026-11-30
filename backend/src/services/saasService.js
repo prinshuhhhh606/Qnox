@@ -21,6 +21,7 @@ const razorpayInstance = new Razorpay({
  */
 exports.seedDefaultSaaSPlans = async () => {
   const defaultPlans = [
+
     {
       name: 'Starter',
       code: 'starter',
