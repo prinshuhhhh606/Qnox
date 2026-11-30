@@ -340,10 +340,15 @@ exports.getGymPublicProfile = async (req, res, next) => {
     }
 
     if (!club) {
+      const candidateNorm = identifier.replace(/[-_]/g, ' ').trim();
+      const flexRegex = new RegExp(identifier.replace(/[-_]/g, '.*'), 'i');
       club = await Club.findOne({
         $or: [
           { slug: identifier.toLowerCase() },
-          { name: new RegExp(`^${identifier.replace(/[-_]/g, ' ')}$`, 'i') },
+          { slug: flexRegex },
+          { name: new RegExp(`^${candidateNorm}$`, 'i') },
+          { name: flexRegex },
+          { displayName: flexRegex },
         ],
       }).populate({
         path: 'organization',
@@ -352,8 +357,12 @@ exports.getGymPublicProfile = async (req, res, next) => {
     }
 
     if (!club) {
+      const cleanTarget = identifier.toLowerCase().replace(/[-_]/g, ' ');
       club = inMemoryClubs.find(
-        (c) => c.slug === identifier.toLowerCase() || c.id === identifier
+        (c) =>
+          c.slug === identifier.toLowerCase() ||
+          c.id === identifier ||
+          (c.name && c.name.toLowerCase().includes(cleanTarget))
       );
     }
 

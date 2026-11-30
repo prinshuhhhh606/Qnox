@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import TourModal from '../components/TourModal';
@@ -14,6 +14,8 @@ export default function PublicLayout() {
   const { currentUser, setCurrentUser, logout } = useAuth();
   const { showToast } = useNotifications();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isGymVisitor = location.pathname.startsWith('/gym/') || location.pathname.startsWith('/club/');
 
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [selectedClubForTour, setSelectedClubForTour] = useState('');
@@ -73,11 +75,13 @@ export default function PublicLayout() {
         />
       </main>
 
-      <Footer
-        onOpenTourModal={handleOpenTourModal}
-        onOpenAdmin={handleOpenAdmin}
-        onOpenAuth={handleOpenAuth}
-      />
+      {!isGymVisitor && (
+        <Footer
+          onOpenTourModal={handleOpenTourModal}
+          onOpenAdmin={handleOpenAdmin}
+          onOpenAuth={handleOpenAuth}
+        />
+      )}
 
       {/* Global Modals */}
       <TourModal
