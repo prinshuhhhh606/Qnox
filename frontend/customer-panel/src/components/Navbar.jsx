@@ -17,6 +17,7 @@ export default function Navbar({
   onOpenGymOwnerRegister
 }) {
   const location = useLocation();
+  const isGymOwnerVisitorPage = location.pathname.startsWith('/gym/') || location.pathname.startsWith('/club/');
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -304,77 +305,89 @@ export default function Navbar({
               /* Non-Logged In State (Follows EXACT requested structure) */
               <div className="flex items-center space-x-3 flex-shrink-0">
                 
-                {/* 1. FOR GYM OWNERS (Dropdown with downward chevron) */}
-                <div className="relative" ref={ownerDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOwnerDropdownOpen(!ownerDropdownOpen);
-                      setMoreDropdownOpen(false);
-                    }}
-                    className="qnox-owner-signup-btn px-4 py-2 border border-[#c5a880]/70 bg-[#c5a880]/10 hover:bg-[#c5a880] hover:text-black text-[#c5a880] text-[11px] font-mono tracking-wider uppercase font-semibold flex items-center space-x-1.5 transition-all shadow-[0_0_15px_rgba(197,168,128,0.12)] cursor-pointer"
-                    aria-expanded={ownerDropdownOpen}
-                    aria-haspopup="true"
+                {/* 1. FOR GYM OWNERS (Visible ONLY on Super Admin site, Hidden on Gym Owner Visitor Page) */}
+                {!isGymOwnerVisitorPage && (
+                  <div className="relative" ref={ownerDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOwnerDropdownOpen(!ownerDropdownOpen);
+                        setMoreDropdownOpen(false);
+                      }}
+                      className="qnox-owner-signup-btn px-4 py-2 border border-[#c5a880]/70 bg-[#c5a880]/10 hover:bg-[#c5a880] hover:text-black text-[#c5a880] text-[11px] font-mono tracking-wider uppercase font-semibold flex items-center space-x-1.5 transition-all shadow-[0_0_15px_rgba(197,168,128,0.12)] cursor-pointer"
+                      aria-expanded={ownerDropdownOpen}
+                      aria-haspopup="true"
+                    >
+                      <Building2 className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="tracking-[0.12em]">FOR GYM OWNERS</span>
+                      <ChevronDown
+                        className={`w-3 h-3 transition-transform duration-200 ${
+                          ownerDropdownOpen ? 'rotate-180 text-black' : 'text-[#c5a880]'
+                        }`}
+                      />
+                    </button>
+
+                    {/* Gym Owner Signup Dropdown Options */}
+                    {ownerDropdownOpen && (
+                      <div className="qnox-dropdown-menu absolute right-0 mt-3 w-72 bg-[#0a0a0a]/95 border border-[#c5a880]/40 backdrop-blur-2xl shadow-2xl p-2 z-50">
+                        <div className="text-[9px] font-mono tracking-widest text-[#c5a880] uppercase px-3 py-1.5 border-b border-white/5 font-semibold">
+                          B2B PARTNERSHIP PORTAL
+                        </div>
+                        <div className="py-1 space-y-1">
+                          {/* Option 1: Register as Gym Owner */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOwnerDropdownOpen(false);
+                              if (onOpenGymOwnerRegister) onOpenGymOwnerRegister();
+                            }}
+                            className="w-full text-left flex items-start space-x-3 px-3 py-2.5 hover:bg-white/[0.04] text-neutral-300 hover:text-white rounded transition-colors group cursor-pointer"
+                          >
+                            <Building2 className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0 group-hover:scale-110 transition-transform" />
+                            <div>
+                              <div className="text-xs font-serif font-medium tracking-wide text-white group-hover:text-[#c5a880] transition-colors">
+                                Register as Gym Owner
+                              </div>
+                              <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">
+                                Submit facility dossier for Super Admin pre-approval
+                              </div>
+                            </div>
+                          </button>
+
+                          {/* Option 2: Gym Owner Login */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOwnerDropdownOpen(false);
+                              if (onOpenAuth) onOpenAuth('owner');
+                            }}
+                            className="w-full text-left flex items-start space-x-3 px-3 py-2.5 hover:bg-white/[0.04] text-neutral-300 hover:text-white rounded transition-colors group cursor-pointer border-t border-white/5"
+                          >
+                            <Shield className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0 group-hover:scale-110 transition-transform" />
+                            <div>
+                              <div className="text-xs font-serif font-medium tracking-wide text-white group-hover:text-[#c5a880] transition-colors">
+                                Gym Owner Login
+                              </div>
+                              <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">
+                                Access your multi-branch sanctuary command center
+                              </div>
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* If on Gym Owner page, show a direct Join button */}
+                {isGymOwnerVisitorPage && (
+                  <a
+                    href="#residency-plans"
+                    className="px-4 py-2 bg-[#c5a880] hover:bg-white text-black text-[11px] font-mono tracking-wider uppercase font-bold transition flex items-center space-x-1.5 shadow-md"
                   >
-                    <Building2 className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="tracking-[0.12em]">FOR GYM OWNERS</span>
-                    <ChevronDown
-                      className={`w-3 h-3 transition-transform duration-200 ${
-                        ownerDropdownOpen ? 'rotate-180 text-black' : 'text-[#c5a880]'
-                      }`}
-                    />
-                  </button>
-
-                  {/* Gym Owner Signup Dropdown Options */}
-                  {ownerDropdownOpen && (
-                    <div className="qnox-dropdown-menu absolute right-0 mt-3 w-72 bg-[#0a0a0a]/95 border border-[#c5a880]/40 backdrop-blur-2xl shadow-2xl p-2 z-50">
-                      <div className="text-[9px] font-mono tracking-widest text-[#c5a880] uppercase px-3 py-1.5 border-b border-white/5 font-semibold">
-                        B2B PARTNERSHIP PORTAL
-                      </div>
-                      <div className="py-1 space-y-1">
-                        {/* Option 1: Register as Gym Owner */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOwnerDropdownOpen(false);
-                            if (onOpenGymOwnerRegister) onOpenGymOwnerRegister();
-                          }}
-                          className="w-full text-left flex items-start space-x-3 px-3 py-2.5 hover:bg-white/[0.04] text-neutral-300 hover:text-white rounded transition-colors group cursor-pointer"
-                        >
-                          <Building2 className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0 group-hover:scale-110 transition-transform" />
-                          <div>
-                            <div className="text-xs font-serif font-medium tracking-wide text-white group-hover:text-[#c5a880] transition-colors">
-                              Register as Gym Owner
-                            </div>
-                            <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">
-                              Submit facility dossier for Super Admin pre-approval
-                            </div>
-                          </div>
-                        </button>
-
-                        {/* Option 2: Gym Owner Login */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOwnerDropdownOpen(false);
-                            if (onOpenAuth) onOpenAuth('owner');
-                          }}
-                          className="w-full text-left flex items-start space-x-3 px-3 py-2.5 hover:bg-white/[0.04] text-neutral-300 hover:text-white rounded transition-colors group cursor-pointer border-t border-white/5"
-                        >
-                          <Shield className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0 group-hover:scale-110 transition-transform" />
-                          <div>
-                            <div className="text-xs font-serif font-medium tracking-wide text-white group-hover:text-[#c5a880] transition-colors">
-                              Gym Owner Login
-                            </div>
-                            <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">
-                              Access your multi-branch sanctuary command center
-                            </div>
-                          </div>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                    <span>JOIN RESIDENCY</span>
+                  </a>
+                )}
 
                 {/* 2. SIGN IN (Separate, Directly Accessible, No Dropdown) */}
                 <button
@@ -473,45 +486,47 @@ export default function Navbar({
               )}
             </div>
 
-            {/* Collapsible Mobile: FOR GYM OWNERS */}
-            <div className="border-b border-white/5 py-2">
-              <button
-                type="button"
-                onClick={() => setMobileOwnerOpen(!mobileOwnerOpen)}
-                className="w-full text-lg font-serif tracking-[0.12em] uppercase transition-colors flex items-center justify-between text-[#c5a880]"
-              >
-                <div className="flex items-center space-x-2">
-                  <Building2 className="w-4 h-4" />
-                  <span>FOR GYM OWNERS</span>
-                </div>
-                <ChevronDown className={`w-4 h-4 transition-transform ${mobileOwnerOpen ? 'rotate-180 text-white' : ''}`} />
-              </button>
+            {/* Collapsible Mobile: FOR GYM OWNERS (Hidden on Gym Owner Visitor Page) */}
+            {!isGymOwnerVisitorPage && (
+              <div className="border-b border-white/5 py-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileOwnerOpen(!mobileOwnerOpen)}
+                  className="w-full text-lg font-serif tracking-[0.12em] uppercase transition-colors flex items-center justify-between text-[#c5a880]"
+                >
+                  <div className="flex items-center space-x-2">
+                    <Building2 className="w-4 h-4" />
+                    <span>FOR GYM OWNERS</span>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${mobileOwnerOpen ? 'rotate-180 text-white' : ''}`} />
+                </button>
 
-              {mobileOwnerOpen && (
-                <div className="mt-3 pl-4 space-y-2.5 font-mono text-xs border-l border-[#c5a880]/30 py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      if (onOpenGymOwnerRegister) onOpenGymOwnerRegister();
-                    }}
-                    className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
-                  >
-                    &bull; Register as Gym Owner
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      if (onOpenAuth) onOpenAuth('owner');
-                    }}
-                    className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
-                  >
-                    &bull; Gym Owner Login
-                  </button>
-                </div>
-              )}
-            </div>
+                {mobileOwnerOpen && (
+                  <div className="mt-3 pl-4 space-y-2.5 font-mono text-xs border-l border-[#c5a880]/30 py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        if (onOpenGymOwnerRegister) onOpenGymOwnerRegister();
+                      }}
+                      className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
+                    >
+                      &bull; Register as Gym Owner
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        if (onOpenAuth) onOpenAuth('owner');
+                      }}
+                      className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
+                    >
+                      &bull; Gym Owner Login
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
         </div>
 
