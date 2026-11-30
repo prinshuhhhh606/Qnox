@@ -89,6 +89,15 @@ const PaymentSchema = new mongoose.Schema(
       ref: 'Organization',
       index: true,
     },
+    branch: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Branch',
+      index: true,
+    },
+    branchName: {
+      type: String,
+      default: '',
+    },
     billingDetails: {
       name: String,
       phone: String,

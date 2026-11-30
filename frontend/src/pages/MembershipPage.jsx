@@ -173,10 +173,14 @@ export default function MembershipPage(props) {
     loadAllData();
   }, []);
 
+  // Find DB seeded partner plans if available
+  const dbStandardPlan = plans.find((p) => p.code === 'PARTNER_STANDARD');
+  const dbVipPlan = plans.find((p) => p.code === 'PARTNER_VIP');
+
   // Partner Gym Specific Residency Plans
   const partnerTiers = [
     {
-      _id: 'partner_plan_standard',
+      _id: dbStandardPlan?._id || '6b0d547c4f793f237af305fb',
       name: 'PARTNER STANDARD RESIDENCY',
       code: 'PARTNER_STANDARD',
       subtitle: `Dedicated Single Sanctuary Pass for ${selectedPartnerClub?.name || 'Local Partner Gym'}`,
@@ -206,7 +210,7 @@ export default function MembershipPage(props) {
       isPartnerGym: true,
     },
     {
-      _id: 'partner_plan_vip',
+      _id: dbVipPlan?._id || '6b0d547c4f793f237af305fc',
       name: 'PARTNER VIP + PERSONAL COACHING',
       code: 'PARTNER_VIP',
       subtitle: 'Dedicated Access + 1-on-1 Certified Personal Trainer',
@@ -239,7 +243,7 @@ export default function MembershipPage(props) {
   ];
 
   // Company Owned Flagship Plans (Mayfair, Soho, Chelsea, Obsidian, Apex)
-  const companyTiers = plans.filter((p) => p.code !== 'RESIDENT');
+  const companyTiers = plans.filter((p) => p.code !== 'RESIDENT' && p.code !== 'PARTNER_STANDARD' && p.code !== 'PARTNER_VIP');
   const displayedTiers = membershipScope === 'company' ? companyTiers : partnerTiers;
 
   // Determine trial eligibility

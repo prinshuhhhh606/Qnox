@@ -12,16 +12,32 @@ exports.createOrder = async (req, res, next) => {
   try {
     const { planId, duration = 'monthly', billingDetails, branchId } = req.body;
     const user = req.user;
+    const mongoose = require('mongoose');
 
     const Club = require('../models/Club');
     let targetClub = null;
-    if (branchId) {
+    if (branchId && mongoose.Types.ObjectId.isValid(branchId)) {
       targetClub = await Club.findById(branchId);
     }
 
-    let plan = await MembershipPlan.findById(planId);
+    let plan = null;
+    if (planId && mongoose.Types.ObjectId.isValid(planId)) {
+      plan = await MembershipPlan.findById(planId);
+    }
+
+    // Lookup plan by code if string code passed (e.g. 'PARTNER_STANDARD', 'partner_plan_standard')
+    if (!plan && typeof planId === 'string') {
+      const normalizedCode = planId.replace(/^partner_plan_/, 'PARTNER_').toUpperCase();
+      plan = await MembershipPlan.findOne({
+        $or: [
+          { code: normalizedCode },
+          { code: planId.toUpperCase() },
+        ],
+      });
+    }
+
     // Fallback if client selected custom partner plan code or virtual plan
-    if (!plan && typeof planId === 'string' && planId.startsWith('plan_')) {
+    if (!plan) {
       plan = await MembershipPlan.findOne({ isActive: true });
     }
 
@@ -39,7 +55,7 @@ exports.createOrder = async (req, res, next) => {
       });
     }
 
-    const price = plan.pricing[duration] || 1500;
+    const price = (plan.pricing && plan.pricing[duration]) || 1500;
     if (!price) {
       return res.status(400).json({
         success: false,
@@ -78,6 +94,8 @@ exports.createOrder = async (req, res, next) => {
       status: 'Pending',
       invoiceNumber,
       organization: targetClub?.organization || null,
+      branch: targetClub?._id || null,
+      branchName: targetClub?.name || '',
       notes: targetClub ? `Branch: ${targetClub.name} (${targetClub._id})` : '',
       billingDetails: billingDetails || { name: user.name, phone: user.phone },
       isSimulated: Boolean(order.isSimulated),
@@ -229,7 +247,7 @@ exports.verifyPayment = async (req, res, next) => {
     payment.signature = signature;
     payment.status = 'Completed';
     payment.isSimulated = isOrderSimulated;
-    payment.notes = isOrderSimulated ? 'Verified via simulated gateway' : 'Verified via Razorpay HMAC SHA256';
+    payment.notes = (payment.notes ? `${payment.notes} | ` : '') + (isOrderSimulated ? 'Verified via simulated gateway' : 'Verified via Razorpay HMAC SHA256');
     await payment.save();
 
     // 8. Calculate Membership Duration & Renewal Dates
@@ -306,10 +324,15 @@ exports.verifyPayment = async (req, res, next) => {
     if (payment.organization) {
       user.organization = payment.organization;
     }
-    const branchMatch = payment.notes && payment.notes.match(/Branch: (.*) \((.*)\)/);
-    if (branchMatch) {
-      user.assignedBranchName = branchMatch[1];
-      user.assignedBranch = branchMatch[2];
+    if (payment.branch) {
+      user.assignedBranch = payment.branch;
+      user.assignedBranchName = payment.branchName;
+    } else {
+      const branchMatch = payment.notes && payment.notes.match(/Branch: (.*) \((.*)\)/);
+      if (branchMatch) {
+        user.assignedBranchName = branchMatch[1];
+        user.assignedBranch = branchMatch[2];
+      }
     }
 
     await user.save();
