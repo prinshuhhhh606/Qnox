@@ -1330,6 +1330,19 @@ exports.applyGymOwner = async (req, res, next) => {
       });
     }
 
+    // Verify active DB connection
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState !== 1) {
+      const { connectDB } = require('../config/db');
+      await connectDB();
+      if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({
+          success: false,
+          message: 'Database connection is temporarily unavailable. Please retry in a few seconds.',
+        });
+      }
+    }
+
     // Check if user already exists with an active organization
     const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
     if (existingUser) {
@@ -1389,13 +1402,18 @@ exports.applyGymOwner = async (req, res, next) => {
       uploadedAt: doc.uploadedAt || new Date(),
     }));
 
-    // 5. Create or Update existing pending application
+    // 5. Create or Update existing application for this email
     let application = await GymOwnerApplication.findOne({
       email: email.toLowerCase().trim(),
-      status: { $in: ['PENDING_APPROVAL', 'TERRITORY_CONFLICT', 'UNDER_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED'] },
     });
 
     if (application) {
+      if (application.status === 'REGISTERED') {
+        return res.status(400).json({
+          success: false,
+          message: 'An active gym account is already registered for this email. Please sign in to your dashboard.',
+        });
+      }
       application.ownerName = ownerName.trim();
       application.phone = phone.trim();
       application.gymName = gymName.trim();
@@ -1416,7 +1434,9 @@ exports.applyGymOwner = async (req, res, next) => {
       application.businessType = businessType || 'Private Limited';
       application.businessAddress = (businessAddress || actualGymAddress).trim();
       application.gstNumber = (gstNumber || '').trim();
-      if (password) application.password = await bcrypt.hash(password, 10);
+      if (password && typeof password === 'string' && password.trim()) {
+        application.password = await bcrypt.hash(password, 10);
+      }
       application.documents = formattedDocs;
       application.emailVerified = Boolean(emailVerified);
       application.phoneVerified = Boolean(phoneVerified);
@@ -1424,13 +1444,24 @@ exports.applyGymOwner = async (req, res, next) => {
       await application.save();
     } else {
       const currentYear = new Date().getFullYear();
-      const counter = await Counter.findByIdAndUpdate(
-        `gym_app_${currentYear}`,
-        { $inc: { seq: 1 } },
-        { new: true, upsert: true }
-      );
-      const formattedSeq = String(counter.seq).padStart(6, '0');
-      const applicationId = `QNOX-APP-${currentYear}-${formattedSeq}`;
+      let formattedSeq = '000001';
+      try {
+        const counter = await Counter.findOneAndUpdate(
+          { _id: `gym_app_${currentYear}` },
+          { $inc: { seq: 1 } },
+          { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        const seq = counter && typeof counter.seq === 'number' ? counter.seq : (Date.now() % 1000000);
+        formattedSeq = String(seq).padStart(6, '0');
+      } catch (cErr) {
+        formattedSeq = String(Date.now() % 1000000).padStart(6, '0');
+      }
+
+      let applicationId = `QNOX-APP-${currentYear}-${formattedSeq}`;
+      const existingId = await GymOwnerApplication.findOne({ applicationId });
+      if (existingId) {
+        applicationId = `QNOX-APP-${currentYear}-${formattedSeq}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
 
       application = await GymOwnerApplication.create({
         applicationId,
@@ -1455,7 +1486,7 @@ exports.applyGymOwner = async (req, res, next) => {
         businessType: businessType || 'Private Limited',
         businessAddress: (businessAddress || actualGymAddress).trim(),
         gstNumber: (gstNumber || '').trim(),
-        password: password ? await bcrypt.hash(password, 10) : undefined,
+        password: password && typeof password === 'string' && password.trim() ? await bcrypt.hash(password, 10) : undefined,
         documents: formattedDocs,
         emailVerified: Boolean(emailVerified),
         phoneVerified: Boolean(phoneVerified),
@@ -1463,7 +1494,7 @@ exports.applyGymOwner = async (req, res, next) => {
       });
     }
 
-    // Send confirmation email
+    // Send confirmation email (failsafe)
     try {
       await emailService.sendGymOwnerApplicationSubmittedEmail({ application });
     } catch (mailErr) {
@@ -1495,9 +1526,14 @@ exports.applyGymOwner = async (req, res, next) => {
     });
   } catch (err) {
     console.error('[applyGymOwner Error]:', err);
-    res.status(err.name === 'ValidationError' ? 400 : 500).json({
+    const isClientError = err.name === 'ValidationError' || err.code === 11000 || err.name === 'CastError';
+    const status = isClientError ? 400 : 500;
+    const message = err.code === 11000
+      ? 'An application with these details is already registered.'
+      : (err.message || 'Failed to submit application');
+    res.status(status).json({
       success: false,
-      message: err.message || 'Failed to submit application',
+      message,
     });
   }
 };

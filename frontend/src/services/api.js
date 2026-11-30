@@ -2632,7 +2632,12 @@ export const applyGymOwner = async (payload) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    throw new Error(`Server returned status ${res.status}: ${res.statusText || 'Internal Server Error'}`);
+  }
   if (!res.ok) throw new Error(data.message || 'Failed to submit gym owner application');
   return data;
 };

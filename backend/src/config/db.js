@@ -23,10 +23,22 @@ const connectDB = async () => {
     console.log(`[QNOX] Database Name: ${conn.connection.name}`);
     return conn;
   } catch (error) {
+    if (uri !== 'mongodb://127.0.0.1:27017/qnoxgymdb') {
+      try {
+        console.warn(`[QNOX] Atlas primary connection notice: ${error.message}. Testing local fallback...`);
+        const fallbackConn = await mongoose.connect('mongodb://127.0.0.1:27017/qnoxgymdb', {
+          serverSelectionTimeoutMS: 2000,
+        });
+        isConnected = true;
+        console.log(`[QNOX] 🟢 Connected to Local MongoDB Fallback`);
+        return fallbackConn;
+      } catch (fErr) {
+        // Fallback not available
+      }
+    }
     isConnected = false;
     console.warn(`\n[QNOX] ⚠️  MongoDB Atlas Connection Notice:`);
     console.warn(`  Reason: ${error.message}`);
-    console.warn(`  Operating Mode: Running with high-availability local store for zero-downtime.`);
     console.warn(`  Tip: In MongoDB Atlas Dashboard -> Network Access, ensure IP '0.0.0.0/0' is whitelisted.\n`);
     return null;
   }
