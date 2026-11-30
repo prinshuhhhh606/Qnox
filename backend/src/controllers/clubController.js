@@ -400,6 +400,9 @@ exports.getGymPublicProfile = async (req, res, next) => {
     const isFullyUnlocked = isApproved && isSubscribed;
 
     const MembershipPlan = require('../models/MembershipPlan');
+    const Trainer = require('../models/Trainer');
+
+    // 1. Dedicated Plans for this Gym
     let plans = [];
     if (club.isCompanyOwned) {
       plans = await MembershipPlan.find({
@@ -413,11 +416,56 @@ exports.getGymPublicProfile = async (req, res, next) => {
       });
     }
 
+    // 2. Dedicated Trainers belonging ONLY to this gym / organization
+    let trainers = [];
+    try {
+      if (club.isCompanyOwned) {
+        trainers = await Trainer.find({
+          isActive: true,
+          $or: [
+            { clubs: { $regex: new RegExp(club.name, 'i') } },
+            { branch: club._id },
+          ],
+        }).sort({ createdAt: -1 });
+      } else {
+        const orgId = club.organization?._id || club.organization;
+        const trainerQuery = {
+          isActive: true,
+          $or: [
+            ...(orgId ? [{ organization: orgId }] : []),
+            { branch: club._id },
+            { clubs: { $regex: new RegExp(club.name, 'i') } },
+          ],
+        };
+        trainers = await Trainer.find(trainerQuery).sort({ createdAt: -1 });
+      }
+    } catch (tErr) {
+      console.warn('Trainer query error in getGymPublicProfile:', tErr.message);
+    }
+
+    // 3. Other Branches belonging ONLY to this Gym Owner's organization
+    let sisterBranches = [];
+    try {
+      const orgId = club.organization?._id || club.organization;
+      if (!club.isCompanyOwned && orgId) {
+        sisterBranches = await Club.find({
+          organization: orgId,
+          _id: { $ne: club._id },
+          verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
+          isActive: { $ne: false },
+        }).select('name slug address city state phone heroImage status openingHours');
+      }
+    } catch (bErr) {
+      console.warn('Sister branches query error in getGymPublicProfile:', bErr.message);
+    }
+
     return res.status(200).json({
       success: true,
       data: {
         gym: clubObj,
         plans,
+        trainers,
+        sisterBranches,
         accessStatus: {
           isFullyUnlocked,
           isApproved,

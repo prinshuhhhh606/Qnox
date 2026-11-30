@@ -110,6 +110,15 @@ export default function Navbar({
     { label: 'Press', path: '/press', icon: Newspaper, desc: 'Global architecture, awards & editorials' },
   ];
 
+  // Dedicated in-page anchor links for Gym Owner visitor page
+  const gymVisitorLinks = [
+    { label: 'Sanctuary', href: '#hero' },
+    { label: 'Facilities', href: '#facilities' },
+    { label: 'Coaches', href: '#trainers' },
+    { label: 'Memberships', href: '#residency-plans' },
+    { label: 'Location & Hours', href: '#location' },
+  ];
+
   const isAdmin = currentUser && ['Admin', 'Super Admin'].includes(currentUser.role);
   const isTrainer = currentUser?.role === 'Trainer';
   const isGymOwner = currentUser && ['Gym Owner', 'Company Admin'].includes(currentUser.role);
@@ -121,13 +130,19 @@ export default function Navbar({
       {/* Top VIP Announcement Bar (Third Space Luxury Editorial Style) */}
       <div className="qnox-vip-ticker">
         <span className="w-1.5 h-1.5 rounded-full bg-[#c5a880] animate-pulse"></span>
-        <span>PRIVATE ACCESS: MAYFAIR & OBSIDIAN TOWER SLOTS NOW RESERVING &bull; 2026/2027 SANCTUARY RESIDENCY</span>
-        <button
-          onClick={() => onOpenTourModal && onOpenTourModal('QNOX Mayfair Sanctuary')}
-          className="hidden sm:inline-flex items-center text-[#c5a880] hover:text-white underline underline-offset-4 ml-2 transition-colors cursor-pointer font-medium"
-        >
-          REQUEST TOUR <ArrowUpRight className="w-3 h-3 ml-0.5" />
-        </button>
+        {isGymOwnerVisitorPage ? (
+          <span>EXCLUSIVE RESIDENCY: DEDICATED PARTNER SANCTUARY &bull; DIRECT CLIENTELE MEMBERSHIPS OPEN</span>
+        ) : (
+          <>
+            <span>PRIVATE ACCESS: MAYFAIR & OBSIDIAN TOWER SLOTS NOW RESERVING &bull; 2026/2027 SANCTUARY RESIDENCY</span>
+            <button
+              onClick={() => onOpenTourModal && onOpenTourModal('QNOX Mayfair Sanctuary')}
+              className="hidden sm:inline-flex items-center text-[#c5a880] hover:text-white underline underline-offset-4 ml-2 transition-colors cursor-pointer font-medium"
+            >
+              REQUEST TOUR <ArrowUpRight className="w-3 h-3 ml-0.5" />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Main Luxury Floating Glass Navbar */}
@@ -150,81 +165,94 @@ export default function Navbar({
           </Link>
 
           {/* ==================================================== */}
-          {/* CENTER: Clubs, Sanctuaries, Membership, Timetable,   */}
-          {/* Trainers, More (with Dropdown)                       */}
+          {/* CENTER: Dedicated Gym Links OR QNOX Official Links   */}
           {/* ==================================================== */}
           <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8 flex-shrink-0" aria-label="Primary Navigation">
-            {centerLinks.map((link) => (
-              <NavLink
-                key={link.label}
-                to={link.path}
-                className={({ isActive }) =>
-                  `qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 transition-all font-medium ${
-                    isActive
-                      ? 'text-[#c5a880] border-[#c5a880] font-semibold'
-                      : 'border-transparent text-neutral-300 hover:text-white hover:border-[#c5a880]/50'
-                  }`
-                }
-              >
-                {link.label}
-              </NavLink>
-            ))}
+            {isGymOwnerVisitorPage ? (
+              gymVisitorLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  className="qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 border-transparent text-neutral-300 hover:text-[#c5a880] hover:border-[#c5a880]/50 transition-all font-medium cursor-pointer"
+                >
+                  {link.label}
+                </a>
+              ))
+            ) : (
+              <>
+                {centerLinks.map((link) => (
+                  <NavLink
+                    key={link.label}
+                    to={link.path}
+                    className={({ isActive }) =>
+                      `qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 transition-all font-medium ${
+                        isActive
+                          ? 'text-[#c5a880] border-[#c5a880] font-semibold'
+                          : 'border-transparent text-neutral-300 hover:text-white hover:border-[#c5a880]/50'
+                      }`
+                    }
+                  >
+                    {link.label}
+                  </NavLink>
+                ))}
 
-            {/* "More" Dropdown Menu */}
-            <div className="relative" ref={moreDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreDropdownOpen(!moreDropdownOpen);
-                  setOwnerDropdownOpen(false);
-                }}
-                className={`qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 transition-all font-medium flex items-center space-x-1 cursor-pointer ${
-                  moreDropdownOpen || isMoreActive
-                    ? 'text-[#c5a880] border-[#c5a880] font-semibold'
-                    : 'border-transparent text-neutral-300 hover:text-white hover:border-[#c5a880]/50'
-                }`}
-                aria-expanded={moreDropdownOpen}
-                aria-haspopup="true"
-              >
-                <span>More</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    moreDropdownOpen ? 'rotate-180 text-[#c5a880]' : 'text-neutral-400'
-                  }`}
-                />
-              </button>
+                {/* "More" Dropdown Menu */}
+                <div className="relative" ref={moreDropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreDropdownOpen(!moreDropdownOpen);
+                      setOwnerDropdownOpen(false);
+                    }}
+                    className={`qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 transition-all font-medium flex items-center space-x-1 cursor-pointer ${
+                      moreDropdownOpen || isMoreActive
+                        ? 'text-[#c5a880] border-[#c5a880] font-semibold'
+                        : 'border-transparent text-neutral-300 hover:text-white hover:border-[#c5a880]/50'
+                    }`}
+                    aria-expanded={moreDropdownOpen}
+                    aria-haspopup="true"
+                  >
+                    <span>More</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        moreDropdownOpen ? 'rotate-180 text-[#c5a880]' : 'text-neutral-400'
+                      }`}
+                    />
+                  </button>
 
-              {/* More Dropdown Panel */}
-              {moreDropdownOpen && (
-                <div className="qnox-dropdown-menu absolute left-0 mt-3 w-64 bg-[#0a0a0a]/95 border border-[#c5a880]/30 backdrop-blur-2xl shadow-2xl p-2 z-50">
-                  <div className="text-[9px] font-mono tracking-widest text-[#c5a880] uppercase px-3 py-1.5 border-b border-white/5 font-semibold">
-                    DISCOVER & EXPAND
-                  </div>
-                  <div className="py-1">
-                    {moreLinks.map((item) => (
-                      <NavLink
-                        key={item.label}
-                        to={item.path}
-                        onClick={() => setMoreDropdownOpen(false)}
-                        className={({ isActive }) =>
-                          `flex items-start space-x-3 px-3 py-2.5 transition-colors rounded ${
-                            isActive
-                              ? 'bg-[#c5a880]/15 text-[#c5a880]'
-                              : 'text-neutral-300 hover:bg-white/[0.04] hover:text-white'
-                          }`
-                        }
-                      >
-                        <item.icon className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0" />
-                        <div>
-                          <div className="text-xs font-serif font-medium tracking-wide">{item.label}</div>
-                          <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">{item.desc}</div>
-                        </div>
-                      </NavLink>
-                    ))}
-                  </div>
+                  {/* More Dropdown Panel */}
+                  {moreDropdownOpen && (
+                    <div className="qnox-dropdown-menu absolute left-0 mt-3 w-64 bg-[#0a0a0a]/95 border border-[#c5a880]/30 backdrop-blur-2xl shadow-2xl p-2 z-50">
+                      <div className="text-[9px] font-mono tracking-widest text-[#c5a880] uppercase px-3 py-1.5 border-b border-white/5 font-semibold">
+                        DISCOVER & EXPAND
+                      </div>
+                      <div className="py-1">
+                        {moreLinks.map((item) => (
+                          <NavLink
+                            key={item.label}
+                            to={item.path}
+                            onClick={() => setMoreDropdownOpen(false)}
+                            className={({ isActive }) =>
+                              `flex items-start space-x-3 px-3 py-2.5 transition-colors rounded ${
+                                isActive
+                                  ? 'bg-[#c5a880]/15 text-[#c5a880]'
+                                  : 'text-neutral-300 hover:bg-white/[0.04] hover:text-white'
+                              }`
+                            }
+                          >
+                            <item.icon className="w-4 h-4 text-[#c5a880] mt-0.5 flex-shrink-0" />
+                            <div>
+                              <div className="text-xs font-serif font-medium tracking-wide">{item.label}</div>
+                              <div className="text-[10px] text-neutral-500 font-mono leading-tight mt-0.5">{item.desc}</div>
+                            </div>
+                          </NavLink>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </nav>
 
           {/* ==================================================== */}
@@ -441,50 +469,68 @@ export default function Navbar({
 
           {/* Primary Navigation Links */}
           <nav className="flex flex-col space-y-4">
-            {centerLinks.map((link, idx) => (
-              <NavLink
-                key={link.label}
-                to={link.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 ${
-                    isActive ? 'text-[#c5a880] font-bold' : 'text-neutral-300 hover:text-[#c5a880]'
-                  }`
-                }
-              >
-                <span>{link.label}</span>
-                <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
-                  0{idx + 1}
-                </span>
-              </NavLink>
-            ))}
+            {isGymOwnerVisitorPage ? (
+              gymVisitorLinks.map((link, idx) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 text-neutral-300 hover:text-[#c5a880]"
+                >
+                  <span>{link.label}</span>
+                  <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
+                    0{idx + 1}
+                  </span>
+                </a>
+              ))
+            ) : (
+              <>
+                {centerLinks.map((link, idx) => (
+                  <NavLink
+                    key={link.label}
+                    to={link.path}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 ${
+                        isActive ? 'text-[#c5a880] font-bold' : 'text-neutral-300 hover:text-[#c5a880]'
+                      }`
+                    }
+                  >
+                    <span>{link.label}</span>
+                    <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
+                      0{idx + 1}
+                    </span>
+                  </NavLink>
+                ))}
 
-            {/* Collapsible Mobile: MORE */}
-            <div className="border-b border-white/5 py-2">
-              <button
-                type="button"
-                onClick={() => setMobileMoreOpen(!mobileMoreOpen)}
-                className="w-full text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between text-neutral-300 hover:text-[#c5a880]"
-              >
-                <span>MORE</span>
-                <ChevronDown className={`w-4 h-4 transition-transform ${mobileMoreOpen ? 'rotate-180 text-[#c5a880]' : ''}`} />
-              </button>
+                {/* Collapsible Mobile: MORE */}
+                <div className="border-b border-white/5 py-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileMoreOpen(!mobileMoreOpen)}
+                    className="w-full text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between text-neutral-300 hover:text-[#c5a880]"
+                  >
+                    <span>MORE</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform ${mobileMoreOpen ? 'rotate-180 text-[#c5a880]' : ''}`} />
+                  </button>
 
-              {mobileMoreOpen && (
-                <div className="mt-3 pl-4 space-y-3 font-mono text-xs border-l border-[#c5a880]/30 py-1">
-                  {moreLinks.map((m) => (
-                    <NavLink
-                      key={m.label}
-                      to={m.path}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="block text-neutral-400 hover:text-[#c5a880] uppercase tracking-wider py-1"
-                    >
-                      {m.label}
-                    </NavLink>
-                  ))}
+                  {mobileMoreOpen && (
+                    <div className="mt-3 pl-4 space-y-3 font-mono text-xs border-l border-[#c5a880]/30 py-1">
+                      {moreLinks.map((m) => (
+                        <NavLink
+                          key={m.label}
+                          to={m.path}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="block text-neutral-400 hover:text-[#c5a880] uppercase tracking-wider py-1"
+                        >
+                          {m.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             {/* Collapsible Mobile: FOR GYM OWNERS (Hidden on Gym Owner Visitor Page) */}
             {!isGymOwnerVisitorPage && (
