@@ -199,13 +199,14 @@ export const logoutUser = () => {
 };
 
 /* ================= CLUBS ================= */
-export const fetchGymPublicProfile = async (identifier) => {
+export const fetchGymPublicProfile = async (identifier, preview = false) => {
   const cleanId = (identifier || '').toLowerCase().trim();
+  const qs = preview ? '?preview=true' : '';
   const endpoints = [
-    `${API_BASE}/clubs/public/${encodeURIComponent(identifier)}`,
-    `/api/clubs/public/${encodeURIComponent(identifier)}`,
-    `http://localhost:5000/api/clubs/public/${encodeURIComponent(identifier)}`,
-    `http://127.0.0.1:5000/api/clubs/public/${encodeURIComponent(identifier)}`,
+    `${API_BASE}/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+    `/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+    `http://localhost:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+    `http://127.0.0.1:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
   ];
 
   for (const url of endpoints) {

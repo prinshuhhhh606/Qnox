@@ -25,6 +25,7 @@ import PressPage from '../pages/PressPage';
 import JoinAsTrainerPage from '../pages/JoinAsTrainerPage';
 import ApplicationStatusPage from '../pages/ApplicationStatusPage';
 import PublicGymPage from '../pages/PublicGymPage';
+import { getTenantSubdomain } from '../utils/tenantDomain';
 
 // Module Pages
 import CustomerDashboardPage from '../modules/customer/pages/CustomerDashboardPage';
@@ -35,11 +36,16 @@ import GymOwnerOnboardPage from '../pages/GymOwnerOnboardPage';
 import GymOwnerRegisterPage from '../pages/GymOwnerRegisterPage';
 
 export default function AppRoutes() {
+  const tenantSubdomain = getTenantSubdomain();
+
   return (
     <Routes>
       {/* 1. PUBLIC ROUTES */}
       <Route element={<PublicLayout />}>
-        <Route path="/" element={<Home />} />
+        <Route
+          path="/"
+          element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} /> : <Home />}
+        />
         <Route path="/clubs" element={<ClubsPage />} />
         <Route path="/sanctuaries" element={<SanctuariesPage />} />
         <Route path="/membership" element={<MembershipPage />} />

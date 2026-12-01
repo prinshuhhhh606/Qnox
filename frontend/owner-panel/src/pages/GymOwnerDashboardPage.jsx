@@ -19,8 +19,13 @@ import {
   toggleTenantBranchStatus,
   deleteTenantBranch,
   completeBranchSetup,
+  customizeBranchWebsite,
   publishTenantBranch,
   unpublishTenantBranch,
+  fetchMyTenantPlans,
+  createTenantPlan,
+  updateTenantPlan,
+  deleteTenantPlan,
   fetchMyTenantTrainers,
   createTenantTrainer,
   updateTenantTrainer,
@@ -64,7 +69,47 @@ export default function GymOwnerDashboardPage() {
   const [members, setMembers] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [tenantPlans, setTenantPlans] = useState([]);
   const [analytics, setAnalytics] = useState(null);
+
+  // Website Studio & Custom Plan Forms
+  const [selectedWebsiteBranchId, setSelectedWebsiteBranchId] = useState('');
+  const [websiteForm, setWebsiteForm] = useState({
+    logo: '',
+    heroImage: '',
+    tagline: '',
+    description: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: '',
+    weekdaysHours: '06:00 - 22:30',
+    weekendsHours: '07:30 - 20:00',
+    amenitiesText: '',
+    cardioEquipment: true,
+    weightTraining: true,
+    personalTraining: true,
+    swimmingPool: false,
+    steamAndSauna: false,
+    lockerRoom: true,
+    showerFacilities: true,
+    parking: true,
+  });
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [editingTenantPlan, setEditingTenantPlan] = useState(null);
+  const [tenantPlanForm, setTenantPlanForm] = useState({
+    name: '',
+    subtitle: '',
+    description: '',
+    monthlyPrice: '1500',
+    quarterlyPrice: '4000',
+    halfYearlyPrice: '7500',
+    yearlyPrice: '13000',
+    benefitsText: 'Full Strength & Cardio Access, Locker & Shower Suite, Biometric QR Check-in',
+    tag: '',
+    isPopular: false,
+  });
 
   // Member Search & Filter States
   const [memberSearch, setMemberSearch] = useState('');
@@ -202,13 +247,14 @@ export default function GymOwnerDashboardPage() {
   const loadAllTenantData = async () => {
     setLoading(true);
     try {
-      const [orgRes, branchesRes, trainersRes, membersRes, invoicesRes, plansRes] = await Promise.allSettled([
+      const [orgRes, branchesRes, trainersRes, membersRes, invoicesRes, plansRes, tenantPlansRes] = await Promise.allSettled([
         fetchMyOrganization(),
         fetchMyTenantBranches(),
         fetchMyTenantTrainers(),
         fetchMyTenantMembers({ search: memberSearch, branchId: memberBranchFilter, status: memberStatusFilter }),
         fetchMyTenantInvoices(),
         fetchSaaSPlans(),
+        fetchMyTenantPlans(),
       ]);
 
       if (orgRes.status === 'fulfilled' && orgRes.value) {
@@ -228,11 +274,41 @@ export default function GymOwnerDashboardPage() {
           phone: currentUser?.phone || o.phone || '',
         });
       }
-      if (branchesRes.status === 'fulfilled') setBranches(branchesRes.value || []);
+      if (branchesRes.status === 'fulfilled') {
+        const bList = branchesRes.value || [];
+        setBranches(bList);
+        if (bList.length > 0 && !selectedWebsiteBranchId) {
+          const first = bList[0];
+          setSelectedWebsiteBranchId(first._id);
+          setWebsiteForm({
+            logo: first.logo || '',
+            heroImage: first.heroImage || first.media?.heroImage || '',
+            tagline: first.tagline || '',
+            description: first.description || '',
+            phone: first.phone || '',
+            email: first.email || '',
+            address: first.address || '',
+            city: first.city || '',
+            state: first.state || '',
+            weekdaysHours: first.openingHours?.weekdays || '06:00 - 22:30',
+            weekendsHours: first.openingHours?.weekends || '07:30 - 20:00',
+            amenitiesText: Array.isArray(first.amenities) ? first.amenities.join(', ') : '',
+            cardioEquipment: first.facilitiesBreakdown?.cardioEquipment ?? true,
+            weightTraining: first.facilitiesBreakdown?.weightTraining ?? true,
+            personalTraining: first.facilitiesBreakdown?.personalTraining ?? true,
+            swimmingPool: first.facilitiesBreakdown?.swimmingPool ?? false,
+            steamAndSauna: first.facilitiesBreakdown?.steamAndSauna ?? false,
+            lockerRoom: first.facilitiesBreakdown?.lockerRoom ?? true,
+            showerFacilities: first.facilitiesBreakdown?.showerFacilities ?? true,
+            parking: first.facilitiesBreakdown?.parking ?? true,
+          });
+        }
+      }
       if (trainersRes.status === 'fulfilled') setTrainers(trainersRes.value || []);
       if (membersRes.status === 'fulfilled') setMembers(membersRes.value || []);
       if (invoicesRes.status === 'fulfilled') setInvoices(invoicesRes.value || []);
       if (plansRes.status === 'fulfilled') setPlans(plansRes.value || []);
+      if (tenantPlansRes.status === 'fulfilled') setTenantPlans(tenantPlansRes.value || []);
     } catch (e) {
       console.warn('Tenant data load error:', e.message);
     } finally {
@@ -620,6 +696,138 @@ export default function GymOwnerDashboardPage() {
     }
   };
 
+  // Website Studio & Custom Plan Handlers
+  const handleSelectWebsiteBranch = (branchId) => {
+    setSelectedWebsiteBranchId(branchId);
+    const b = branches.find((item) => item._id === branchId);
+    if (b) {
+      setWebsiteForm({
+        logo: b.logo || '',
+        heroImage: b.heroImage || b.media?.heroImage || '',
+        tagline: b.tagline || '',
+        description: b.description || '',
+        phone: b.phone || '',
+        email: b.email || '',
+        address: b.address || '',
+        city: b.city || '',
+        state: b.state || '',
+        weekdaysHours: b.openingHours?.weekdays || '06:00 - 22:30',
+        weekendsHours: b.openingHours?.weekends || '07:30 - 20:00',
+        amenitiesText: Array.isArray(b.amenities) ? b.amenities.join(', ') : '',
+        cardioEquipment: b.facilitiesBreakdown?.cardioEquipment ?? true,
+        weightTraining: b.facilitiesBreakdown?.weightTraining ?? true,
+        personalTraining: b.facilitiesBreakdown?.personalTraining ?? true,
+        swimmingPool: b.facilitiesBreakdown?.swimmingPool ?? false,
+        steamAndSauna: b.facilitiesBreakdown?.steamAndSauna ?? false,
+        lockerRoom: b.facilitiesBreakdown?.lockerRoom ?? true,
+        showerFacilities: b.facilitiesBreakdown?.showerFacilities ?? true,
+        parking: b.facilitiesBreakdown?.parking ?? true,
+      });
+    }
+  };
+
+  const handleSaveWebsiteCustomization = async (e) => {
+    e.preventDefault();
+    if (!selectedWebsiteBranchId) return;
+    setActionLoading(true);
+    try {
+      const amenities = websiteForm.amenitiesText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await customizeBranchWebsite(selectedWebsiteBranchId, {
+        logo: websiteForm.logo,
+        heroImage: websiteForm.heroImage,
+        tagline: websiteForm.tagline,
+        description: websiteForm.description,
+        phone: websiteForm.phone,
+        email: websiteForm.email,
+        address: websiteForm.address,
+        city: websiteForm.city,
+        state: websiteForm.state,
+        openingHours: {
+          weekdays: websiteForm.weekdaysHours,
+          weekends: websiteForm.weekendsHours,
+        },
+        amenities,
+        facilitiesBreakdown: {
+          cardioEquipment: websiteForm.cardioEquipment,
+          weightTraining: websiteForm.weightTraining,
+          personalTraining: websiteForm.personalTraining,
+          swimmingPool: websiteForm.swimmingPool,
+          steamAndSauna: websiteForm.steamAndSauna,
+          lockerRoom: websiteForm.lockerRoom,
+          showerFacilities: websiteForm.showerFacilities,
+          parking: websiteForm.parking,
+        },
+      });
+      showToast({ type: 'success', message: 'Visitor website customization saved & checked!' });
+      await loadAllTenantData();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSaveTenantPlan = async (e) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const benefits = tenantPlanForm.benefitsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const payload = {
+        name: tenantPlanForm.name,
+        subtitle: tenantPlanForm.subtitle,
+        description: tenantPlanForm.description,
+        monthlyPrice: Number(tenantPlanForm.monthlyPrice),
+        quarterlyPrice: Number(tenantPlanForm.quarterlyPrice) || undefined,
+        halfYearlyPrice: Number(tenantPlanForm.halfYearlyPrice) || undefined,
+        yearlyPrice: Number(tenantPlanForm.yearlyPrice) || undefined,
+        benefits,
+        tag: tenantPlanForm.tag,
+        isPopular: tenantPlanForm.isPopular,
+      };
+      if (editingTenantPlan) {
+        await updateTenantPlan(editingTenantPlan._id, payload);
+        showToast({ type: 'success', message: 'Membership plan updated!' });
+      } else {
+        await createTenantPlan(payload);
+        showToast({ type: 'success', message: 'Custom membership plan created for your visitor website!' });
+      }
+      setShowPlanModal(false);
+      setEditingTenantPlan(null);
+      await loadAllTenantData();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleToggleTenantPlan = async (plan) => {
+    try {
+      await updateTenantPlan(plan._id, { isActive: !plan.isActive });
+      showToast({ type: 'info', message: `Plan ${!plan.isActive ? 'activated' : 'hidden'}.` });
+      loadAllTenantData();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message });
+    }
+  };
+
+  const handleDeleteTenantPlan = async (planId) => {
+    if (!window.confirm('Delete this membership plan?')) return;
+    try {
+      await deleteTenantPlan(planId);
+      showToast({ type: 'info', message: 'Membership plan deleted.' });
+      loadAllTenantData();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message });
+    }
+  };
+
   // Plan Upgrade Handler
   const handleUpgradePlan = async (planCode, billingCycle = 'monthly') => {
     setActionLoading(true);
@@ -691,7 +899,9 @@ export default function GymOwnerDashboardPage() {
 
   const navItems = [
     { id: 'overview', label: 'Overview', icon: TrendingUp },
-    { id: 'branches', label: 'Branch Management', count: branches.length, icon: Building2 },
+    { id: 'branches', label: 'Branch Setup & Status', count: branches.length, icon: Building2 },
+    { id: 'website', label: 'Visitor Website Studio', icon: Sparkles },
+    { id: 'plans', label: 'Membership Plans', count: tenantPlans.length, icon: Award },
     { id: 'trainers', label: 'Coaches & Staff', count: trainers.length, icon: Dumbbell },
     { id: 'members', label: 'Member Registry', count: members.length, icon: Users },
     { id: 'billing', label: 'Billing & Invoices', count: invoices.length, icon: FileText },
@@ -1215,10 +1425,13 @@ export default function GymOwnerDashboardPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-white/10">
                     {branches.map((b) => {
-                      const publicUrl = `${APP_CONFIG.VISITOR_APP_URL}/gym/${b.slug || b._id}`;
+                      const cleanSlug = b.subdomain || b.slug || b._id;
+                      const subdomainDomain = b.websiteUrl || `https://${cleanSlug}.qnox.com`;
+                      const publicUrl = `${APP_CONFIG.VISITOR_APP_URL}/gym/${cleanSlug}`;
                       const isBranchApproved = b.verificationStatus === 'APPROVED' || b.verificationStatus === 'ACTIVE';
                       const isSubActive = subscription?.status === 'Active' || org?.subscriptionStatus === 'ACTIVE' || org?.status === 'Active';
-                      const isUnlocked = isBranchApproved && isSubActive;
+                      const isPublished = b.publicationStatus === 'PUBLISHED';
+                      const isUnlocked = isBranchApproved && isSubActive && isPublished;
 
                       return (
                         <div key={b._id} className="p-3 bg-[#0a0a0a] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
@@ -1228,19 +1441,22 @@ export default function GymOwnerDashboardPage() {
                               <span className={`px-1.5 py-0.2 text-[9px] uppercase font-bold rounded ${
                                 isUnlocked
                                   ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
+                                  : isBranchApproved
+                                  ? 'bg-sky-950 text-sky-300 border border-sky-500/40'
                                   : 'bg-amber-950 text-amber-300 border border-amber-500/40'
                               }`}>
-                                {isUnlocked ? 'LIVE' : 'LOCKED'}
+                                {isUnlocked ? 'PUBLISHED LIVE' : isBranchApproved ? 'SITE CREATED (DRAFT)' : 'UNDER APPROVAL'}
                               </span>
                             </div>
-                            <span className="text-neutral-500 text-[10px] truncate block mt-0.5">{publicUrl}</span>
+                            <span className="text-[#c5a880] text-[10px] truncate block mt-0.5 font-semibold">{subdomainDomain}</span>
+                            <span className="text-neutral-500 text-[10px] truncate block">{publicUrl}</span>
                             {!isUnlocked && (
                               <span className="text-[10px] text-amber-400/90 block mt-0.5">
                                 {!isBranchApproved && !isSubActive
                                   ? 'Requires Super Admin Approval & Active SaaS Subscription'
                                   : !isBranchApproved
-                                  ? 'Awaiting Super Admin Approval'
-                                  : 'Requires Active SaaS Subscription'}
+                                  ? 'Awaiting Super Admin Branch Approval'
+                                  : 'Website Created! Customize details & click Publish in Website Studio'}
                               </span>
                             )}
                           </div>
@@ -1278,16 +1494,32 @@ export default function GymOwnerDashboardPage() {
                                 </button>
                               </>
                             ) : (
-                              <button
-                                onClick={() => {
-                                  if (!isSubActive) setShowUpgradeModal(true);
-                                  else showToast({ type: 'info', message: 'Facility is undergoing review by Super Admin.' });
-                                }}
-                                className="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
-                              >
-                                <Lock className="w-3 h-3" />
-                                <span>{!isSubActive ? 'Activate SaaS' : 'Under Review'}</span>
-                              </button>
+                              <>
+                                {isBranchApproved && (
+                                  <button
+                                    onClick={() => {
+                                      handleSelectWebsiteBranch(b._id);
+                                      setActiveTab('website');
+                                    }}
+                                    className="px-3 py-1.5 bg-[#c5a880] hover:bg-white text-black rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
+                                  >
+                                    <Sparkles className="w-3 h-3" />
+                                    <span>Customize & Publish</span>
+                                  </button>
+                                )}
+                                {!isBranchApproved && (
+                                  <button
+                                    onClick={() => {
+                                      if (!isSubActive) setShowUpgradeModal(true);
+                                      else showToast({ type: 'info', message: 'Facility is undergoing verification by Super Admin.' });
+                                    }}
+                                    className="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded text-[10px] flex items-center space-x-1 font-bold cursor-pointer"
+                                  >
+                                    <Lock className="w-3 h-3" />
+                                    <span>{!isSubActive ? 'Activate SaaS' : 'Under Review'}</span>
+                                  </button>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>
@@ -1516,6 +1748,428 @@ export default function GymOwnerDashboardPage() {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* TAB 2.5: VISITOR WEBSITE CUSTOMIZATION STUDIO & PUBLICATION CHECKS */}
+          {activeTab === 'website' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-neutral-800 pb-4">
+                <div>
+                  <span className="text-[10px] font-mono tracking-widest uppercase text-[#c5a880]">
+                    STEP 6 - 8 • AUTO-CREATED VISITOR WEBSITE & PUBLICATION CHECKS
+                  </span>
+                  <h3 className="text-2xl font-serif text-white">Visitor Website Studio</h3>
+                </div>
+                {branches.length > 0 && (
+                  <select
+                    value={selectedWebsiteBranchId}
+                    onChange={(e) => handleSelectWebsiteBranch(e.target.value)}
+                    className="bg-[#121212] border border-[#c5a880]/40 px-4 py-2 text-xs font-mono text-white focus:outline-none"
+                  >
+                    {branches.map((b) => (
+                      <option key={b._id} value={b._id}>
+                        {b.name} ({b.subdomain || b.slug}.qnox.com)
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {branches.length === 0 ? (
+                <div className="bg-[#0b0b0b] border border-dashed border-neutral-700 p-10 text-center space-y-3">
+                  <Building2 className="w-10 h-10 text-[#c5a880] mx-auto" />
+                  <h4 className="font-serif text-xl text-white">Submit Your Branch First</h4>
+                  <p className="text-xs font-mono text-neutral-400 max-w-md mx-auto">
+                    Complete Step 5 by submitting your gym details, location, photos &amp; documents in Branch Setup. Once submitted &amp; approved, your dedicated website (e.g. ironhouse.qnox.com) is automatically created!
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('branches')}
+                    className="px-6 py-2.5 bg-[#c5a880] text-black text-xs font-mono font-bold uppercase tracking-wider"
+                  >
+                    Go to Branch Setup &rarr;
+                  </button>
+                </div>
+              ) : (() => {
+                const activeBranch = branches.find((b) => b._id === selectedWebsiteBranchId) || branches[0];
+                const readiness = activeBranch?.readiness || { canPublish: false, completedCount: 0, totalCount: 6, checks: [] };
+                const cleanSub = activeBranch?.subdomain || activeBranch?.slug || activeBranch?._id;
+                const domainUrl = activeBranch?.websiteUrl || `https://${cleanSub}.qnox.com`;
+                const previewUrl = `${APP_CONFIG.VISITOR_APP_URL}/gym/${cleanSub}?preview=true`;
+                const liveUrl = `${APP_CONFIG.VISITOR_APP_URL}/gym/${cleanSub}`;
+                const isPublished = activeBranch?.publicationStatus === 'PUBLISHED';
+
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Left Column: Website Identity + Publication Checklist */}
+                    <div className="space-y-6">
+                      <div className="bg-[#0b0b0b] border border-[#c5a880]/40 p-5 space-y-4 font-mono">
+                        <div>
+                          <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
+                            WEBSITE AUTO-CREATED
+                          </span>
+                          <p className="text-lg font-serif text-white mt-1 break-all">{domainUrl}</p>
+                          <p className="text-[11px] text-neutral-400 mt-1 break-all">Direct URL: {liveUrl}</p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <span className={`px-2.5 py-1 text-[10px] uppercase font-bold border ${
+                            isPublished
+                              ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-400'
+                              : readiness.canPublish
+                              ? 'bg-sky-950/60 border-sky-500/40 text-sky-300'
+                              : 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                          }`}>
+                            {isPublished ? 'PUBLISHED LIVE' : readiness.canPublish ? 'READY TO PUBLISH' : 'PENDING CHECKS'}
+                          </span>
+                        </div>
+
+                        <div className="flex gap-2 pt-2">
+                          <a
+                            href={isPublished ? liveUrl : previewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex-1 py-2.5 bg-[#161616] hover:bg-neutral-800 border border-neutral-700 text-white text-[10px] uppercase font-bold text-center flex items-center justify-center space-x-1.5"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#c5a880]" />
+                            <span>{isPublished ? 'Open Live Site' : 'Preview Draft'}</span>
+                          </a>
+                          {isPublished ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUnpublishBranch(activeBranch._id)}
+                              className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 text-[10px] uppercase font-bold"
+                            >
+                              Unpublish
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!readiness.canPublish || actionLoading}
+                              onClick={() => handlePublishBranch(activeBranch._id)}
+                              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white text-[10px] uppercase font-bold"
+                            >
+                              Publish Website
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* System & Super Admin Publication Checks */}
+                      <div className="bg-[#0b0b0b] border border-neutral-800 p-5 space-y-4 font-mono">
+                        <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
+                          <span className="text-xs uppercase font-bold text-white">System Publication Checks</span>
+                          <span className="text-xs font-bold text-[#c5a880]">
+                            {readiness.completedCount}/{readiness.totalCount}
+                          </span>
+                        </div>
+                        <div className="space-y-3 text-xs">
+                          {(readiness.checks || []).map((chk) => (
+                            <div key={chk.key} className="flex items-start space-x-2.5">
+                              {chk.passed ? (
+                                <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                              ) : (
+                                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                              )}
+                              <div>
+                                <p className={chk.passed ? 'text-white font-semibold' : 'text-amber-300 font-semibold'}>
+                                  {chk.label}
+                                </p>
+                                <p className="text-[10px] text-neutral-500">{chk.detail}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Website Customization Form */}
+                    <form
+                      onSubmit={handleSaveWebsiteCustomization}
+                      className="lg:col-span-2 bg-[#0b0b0b] border border-neutral-800 p-6 space-y-5 text-xs font-mono"
+                    >
+                      <h4 className="text-lg font-serif text-white border-b border-neutral-800 pb-3">
+                        Customize Branding, Facilities &amp; Contact Details
+                      </h4>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Gym Logo URL</label>
+                          <input
+                            type="url"
+                            value={websiteForm.logo}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, logo: e.target.value })}
+                            placeholder="https://.../logo.png"
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Hero Banner Image URL *</label>
+                          <input
+                            type="url"
+                            required
+                            value={websiteForm.heroImage}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, heroImage: e.target.value })}
+                            placeholder="https://.../banner.jpg"
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                      </div>
+
+                      {websiteForm.heroImage && (
+                        <div className="h-36 w-full overflow-hidden border border-neutral-800 bg-black relative">
+                          <img src={websiteForm.heroImage} alt="Hero Banner Preview" className="w-full h-full object-cover opacity-80" />
+                          {websiteForm.logo && (
+                            <img src={websiteForm.logo} alt="Logo Preview" className="w-12 h-12 object-contain bg-black/80 p-1.5 border border-[#c5a880]/40 absolute bottom-3 left-3" />
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Headline / Tagline *</label>
+                          <input
+                            type="text"
+                            required
+                            value={websiteForm.tagline}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, tagline: e.target.value })}
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Amenities (Comma-Separated)</label>
+                          <input
+                            type="text"
+                            value={websiteForm.amenitiesText}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, amenitiesText: e.target.value })}
+                            placeholder="Strength Floor, Sauna, Locker Room"
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block uppercase text-neutral-400 mb-1">About Sanctuary Description *</label>
+                        <textarea
+                          rows={3}
+                          required
+                          value={websiteForm.description}
+                          onChange={(e) => setWebsiteForm({ ...websiteForm, description: e.target.value })}
+                          className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block uppercase text-neutral-400 mb-2">Facilities Included</label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {[
+                            ['cardioEquipment', 'Cardio Suite'],
+                            ['weightTraining', 'Weight Floor'],
+                            ['personalTraining', 'Personal Training'],
+                            ['swimmingPool', 'Lap Pool'],
+                            ['steamAndSauna', 'Steam & Sauna'],
+                            ['lockerRoom', 'Lockers'],
+                            ['showerFacilities', 'Rain Showers'],
+                            ['parking', 'Valet / Parking'],
+                          ].map(([field, label]) => (
+                            <label key={field} className="flex items-center space-x-2 p-2 bg-[#111111] border border-neutral-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(websiteForm[field])}
+                                onChange={(e) => setWebsiteForm({ ...websiteForm, [field]: e.target.checked })}
+                              />
+                              <span className="text-[11px] text-neutral-200">{label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-neutral-800">
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Public Phone *</label>
+                          <input
+                            type="text"
+                            required
+                            value={websiteForm.phone}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, phone: e.target.value })}
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Public Email *</label>
+                          <input
+                            type="email"
+                            required
+                            value={websiteForm.email}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, email: e.target.value })}
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block uppercase text-neutral-400 mb-1">Address *</label>
+                          <input
+                            type="text"
+                            required
+                            value={websiteForm.address}
+                            onChange={(e) => setWebsiteForm({ ...websiteForm, address: e.target.value })}
+                            className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block uppercase text-neutral-400 mb-1">Weekday Hours</label>
+                            <input
+                              type="text"
+                              value={websiteForm.weekdaysHours}
+                              onChange={(e) => setWebsiteForm({ ...websiteForm, weekdaysHours: e.target.value })}
+                              className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block uppercase text-neutral-400 mb-1">Weekend Hours</label>
+                            <input
+                              type="text"
+                              value={websiteForm.weekendsHours}
+                              onChange={(e) => setWebsiteForm({ ...websiteForm, weekendsHours: e.target.value })}
+                              className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-2">
+                        <button
+                          type="submit"
+                          disabled={actionLoading}
+                          className="px-8 py-3 bg-[#c5a880] hover:bg-white text-black font-bold uppercase tracking-wider transition disabled:opacity-50"
+                        >
+                          {actionLoading ? 'Saving...' : 'Save Website Customization'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* TAB 2.8: CUSTOM GYM MEMBERSHIP PLANS */}
+          {activeTab === 'plans' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-neutral-800 pb-4">
+                <div>
+                  <span className="text-[10px] font-mono tracking-widest uppercase text-[#c5a880]">
+                    STEP 7 • VISITOR MEMBERSHIP TIERS
+                  </span>
+                  <h3 className="text-2xl font-serif text-white">Your Custom Membership Plans</h3>
+                  <p className="text-xs font-mono text-neutral-400 mt-1">
+                    Plans added here appear exclusively on your gym&apos;s dedicated visitor website ({branches[0]?.websiteUrl || 'yourgym.qnox.com'}).
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingTenantPlan(null);
+                    setTenantPlanForm({
+                      name: '',
+                      subtitle: '',
+                      description: '',
+                      monthlyPrice: '1500',
+                      quarterlyPrice: '4000',
+                      halfYearlyPrice: '7500',
+                      yearlyPrice: '13000',
+                      benefitsText: 'Full Strength & Cardio Access, Locker & Shower Suite, Biometric QR Check-in',
+                      tag: '',
+                      isPopular: false,
+                    });
+                    setShowPlanModal(true);
+                  }}
+                  className="px-5 py-2.5 bg-[#c5a880] hover:bg-white text-black font-mono text-xs uppercase font-bold tracking-wider flex items-center space-x-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create Membership Plan</span>
+                </button>
+              </div>
+
+              {tenantPlans.length === 0 ? (
+                <div className="bg-[#0b0b0b] border border-dashed border-neutral-700 p-10 text-center space-y-3">
+                  <Award className="w-10 h-10 text-[#c5a880] mx-auto" />
+                  <h4 className="font-serif text-xl text-white">No Custom Plans Configured Yet</h4>
+                  <p className="text-xs font-mono text-neutral-400 max-w-md mx-auto">
+                    Add your own gym membership tiers (Standard, VIP, Personal Coaching) with custom monthly &amp; yearly pricing for your visitor website.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {tenantPlans.map((tp) => (
+                    <div key={tp._id} className="bg-[#0b0b0b] border border-neutral-800 p-6 flex flex-col justify-between space-y-4">
+                      <div>
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-[#c5a880]">
+                              {tp.tag || 'GYM PLAN'}
+                            </span>
+                            <h4 className="text-xl font-serif text-white mt-0.5">{tp.name}</h4>
+                            <p className="text-xs text-neutral-400 font-mono">{tp.subtitle}</p>
+                          </div>
+                          <span className={`px-2 py-0.5 text-[10px] font-mono uppercase font-bold ${tp.isActive ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40' : 'bg-neutral-900 text-neutral-500 border border-neutral-700'}`}>
+                            {tp.isActive ? 'ACTIVE' : 'HIDDEN'}
+                          </span>
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-neutral-800 flex items-baseline gap-2">
+                          <span className="text-2xl font-serif text-white">₹{tp.pricing?.monthly?.toLocaleString('en-IN')}</span>
+                          <span className="text-xs font-mono text-neutral-500">/ month</span>
+                        </div>
+                        <div className="text-[11px] font-mono text-neutral-400 mt-1">
+                          3 Mo: ₹{tp.pricing?.quarterly?.toLocaleString('en-IN')} • 12 Mo: ₹{tp.pricing?.yearly?.toLocaleString('en-IN')}
+                        </div>
+                        <ul className="mt-4 space-y-1.5 text-xs text-neutral-300">
+                          {(tp.benefits || []).map((b, i) => (
+                            <li key={i} className="flex items-center space-x-2">
+                              <Check className="w-3.5 h-3.5 text-[#c5a880] shrink-0" />
+                              <span>{b}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="pt-4 border-t border-neutral-800 flex gap-2 font-mono text-[10px]">
+                        <button
+                          onClick={() => {
+                            setEditingTenantPlan(tp);
+                            setTenantPlanForm({
+                              name: tp.name || '',
+                              subtitle: tp.subtitle || '',
+                              description: tp.description || '',
+                              monthlyPrice: String(tp.pricing?.monthly || 1500),
+                              quarterlyPrice: String(tp.pricing?.quarterly || 4000),
+                              halfYearlyPrice: String(tp.pricing?.halfYearly || 7500),
+                              yearlyPrice: String(tp.pricing?.yearly || 13000),
+                              benefitsText: (tp.benefits || []).join(', '),
+                              tag: tp.tag || '',
+                              isPopular: Boolean(tp.isPopular),
+                            });
+                            setShowPlanModal(true);
+                          }}
+                          className="flex-1 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-white uppercase font-bold"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleToggleTenantPlan(tp)}
+                          className="px-3 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-[#c5a880] uppercase font-bold"
+                        >
+                          {tp.isActive ? 'Hide' : 'Show'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTenantPlan(tp._id)}
+                          className="px-3 py-2 bg-rose-950/30 hover:bg-rose-900/50 border border-rose-500/30 text-rose-400 uppercase font-bold"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -3303,7 +3957,7 @@ export default function GymOwnerDashboardPage() {
               </button>
 
               <a
-                href={`${APP_CONFIG.VISITOR_APP_URL}/gym/${qrModalBranch.slug || qrModalBranch._id}`}
+                href={`${APP_CONFIG.VISITOR_APP_URL}/gym/${qrModalBranch.subdomain || qrModalBranch.slug || qrModalBranch._id}`}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-xs uppercase tracking-wider transition flex items-center justify-center space-x-1.5 border border-neutral-700"
@@ -3312,6 +3966,109 @@ export default function GymOwnerDashboardPage() {
                 <span>PREVIEW LIVE PAGE</span>
               </a>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CREATE / EDIT CUSTOM TENANT MEMBERSHIP PLAN */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0b0b0b] border border-[#c5a880]/40 p-6 space-y-5 my-8 font-mono text-xs">
+            <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
+              <h3 className="text-xl font-serif text-white">
+                {editingTenantPlan ? 'Update Membership Plan' : 'Create Membership Plan'}
+              </h3>
+              <button onClick={() => setShowPlanModal(false)} className="text-neutral-400 hover:text-white p-1">✕</button>
+            </div>
+            <form onSubmit={handleSaveTenantPlan} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">Plan Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={tenantPlanForm.name}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, name: e.target.value })}
+                    placeholder="IronHouse VIP Access"
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                  />
+                </div>
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">Badge Tag</label>
+                  <input
+                    type="text"
+                    value={tenantPlanForm.tag}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, tag: e.target.value })}
+                    placeholder="MOST POPULAR"
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block uppercase text-neutral-400 mb-1">Subtitle</label>
+                <input
+                  type="text"
+                  value={tenantPlanForm.subtitle}
+                  onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, subtitle: e.target.value })}
+                  placeholder="All Equipment + Personal Coach"
+                  className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">Monthly (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={tenantPlanForm.monthlyPrice}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, monthlyPrice: e.target.value })}
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">3 Mo (₹)</label>
+                  <input
+                    type="number"
+                    value={tenantPlanForm.quarterlyPrice}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, quarterlyPrice: e.target.value })}
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">6 Mo (₹)</label>
+                  <input
+                    type="number"
+                    value={tenantPlanForm.halfYearlyPrice}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, halfYearlyPrice: e.target.value })}
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block uppercase text-neutral-400 mb-1">12 Mo (₹)</label>
+                  <input
+                    type="number"
+                    value={tenantPlanForm.yearlyPrice}
+                    onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, yearlyPrice: e.target.value })}
+                    className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block uppercase text-neutral-400 mb-1">Benefits (Comma-Separated)</label>
+                <textarea
+                  rows={2}
+                  value={tenantPlanForm.benefitsText}
+                  onChange={(e) => setTenantPlanForm({ ...tenantPlanForm, benefitsText: e.target.value })}
+                  className="w-full bg-[#111111] border border-neutral-800 px-3 py-2 text-white focus:outline-none focus:border-[#c5a880]"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setShowPlanModal(false)} className="px-4 py-2 border border-neutral-700 text-neutral-400 uppercase">Cancel</button>
+                <button type="submit" disabled={actionLoading} className="px-6 py-2 bg-[#c5a880] text-black font-bold uppercase">
+                  {actionLoading ? 'Saving...' : 'Save Plan'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

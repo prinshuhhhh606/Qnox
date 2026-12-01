@@ -33,8 +33,10 @@ export default function GymOwnerRoute({ children }) {
             setOnboardingStage(stage);
 
             const status = data.organization.status;
-            // Full dashboard access granted ONLY when stage is ACTIVE_COMPLETED and status is Active
-            if (status === 'Active' && stage === 'ACTIVE_COMPLETED') {
+            const subStatus = data.organization.subscriptionStatus;
+            // Unlock Dashboard Access immediately after SaaS Subscription Payment (Step 3 -> Step 4)
+            const hasActiveSubscription = subStatus === 'ACTIVE' || status === 'Active';
+            if (hasActiveSubscription && stage !== 'PAYMENT_PENDING') {
               setSubscriptionValid(true);
             } else {
               setSubscriptionValid(false);

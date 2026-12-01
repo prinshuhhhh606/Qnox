@@ -340,11 +340,13 @@ exports.getGymPublicProfile = async (req, res, next) => {
     }
 
     if (!club) {
+      const cleanIdent = identifier.toLowerCase().trim();
       const candidateNorm = identifier.replace(/[-_]/g, ' ').trim();
       const flexRegex = new RegExp(identifier.replace(/[-_]/g, '.*'), 'i');
       club = await Club.findOne({
         $or: [
-          { slug: identifier.toLowerCase() },
+          { subdomain: cleanIdent },
+          { slug: cleanIdent },
           { slug: flexRegex },
           { name: new RegExp(`^${candidateNorm}$`, 'i') },
           { name: flexRegex },
@@ -376,9 +378,10 @@ exports.getGymPublicProfile = async (req, res, next) => {
     const clubObj = typeof club.toObject === 'function' ? club.toObject() : { ...club };
     clubObj.liveStatus = computeLiveStatus(club);
 
-    // Evaluate Super Admin Approval and SaaS Platform Subscription Gating
+    // Evaluate Super Admin Approval, SaaS Subscription & System Publication Gating
     let isApproved = true;
     let isSubscribed = true;
+    let isPublished = club.publicationStatus === 'PUBLISHED';
     let gatingReason = '';
 
     if (!club.isCompanyOwned) {
@@ -403,15 +406,18 @@ exports.getGymPublicProfile = async (req, res, next) => {
         gatingReason = 'Awaiting Super Admin Facility Verification & Pre-Approval.';
       } else if (!isSubscribed) {
         gatingReason = 'Awaiting Active SaaS Platform Subscription from Super Admin.';
+      } else if (!isPublished) {
+        gatingReason = 'Awaiting required website details completion and final publication check.';
       }
     }
 
-    const isFullyUnlocked = isApproved && isSubscribed;
+    const isPreviewMode = req.query.preview === 'true';
+    const isFullyUnlocked = isApproved && isSubscribed && (isPublished || isPreviewMode);
 
     const MembershipPlan = require('../models/MembershipPlan');
     const Trainer = require('../models/Trainer');
 
-    // 1. Dedicated Plans for this Gym
+    // 1. Dedicated Plans for this Gym (Gym Owner custom plans first, else partner fallback)
     let plans = [];
     if (club.isCompanyOwned) {
       plans = await MembershipPlan.find({
@@ -419,10 +425,19 @@ exports.getGymPublicProfile = async (req, res, next) => {
         code: { $in: ['METROPOLITAN', 'OBSIDIAN_BLACK', 'OBSIDIAN'] },
       });
     } else {
-      plans = await MembershipPlan.find({
-        isActive: true,
-        code: { $in: ['PARTNER_STANDARD', 'PARTNER_VIP'] },
-      });
+      const orgId = club.organization?._id || club.organization;
+      if (orgId) {
+        plans = await MembershipPlan.find({
+          organization: orgId,
+          isActive: true,
+        }).sort({ createdAt: 1 });
+      }
+      if (!plans || plans.length === 0) {
+        plans = await MembershipPlan.find({
+          isActive: true,
+          code: { $in: ['PARTNER_STANDARD', 'PARTNER_VIP'] },
+        });
+      }
     }
 
     // 2. Dedicated Trainers belonging ONLY to this gym / organization
@@ -479,6 +494,9 @@ exports.getGymPublicProfile = async (req, res, next) => {
           isFullyUnlocked,
           isApproved,
           isSubscribed,
+          isPublished,
+          isPreviewMode,
+          websiteUrl: clubObj.websiteUrl || `https://${clubObj.subdomain || clubObj.slug}.qnox.com`,
           gatingReason,
         },
       },

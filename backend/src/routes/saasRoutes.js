@@ -12,8 +12,13 @@ const {
   toggleTenantBranchStatus,
   deleteTenantBranch,
   completeBranchSetup,
+  customizeBranchWebsite,
   publishTenantBranch,
   unpublishTenantBranch,
+  getMyTenantPlans,
+  createTenantPlan,
+  updateTenantPlan,
+  deleteTenantPlan,
   getMyTrainers,
   createTenantTrainer,
   updateTenantTrainer,
@@ -75,10 +80,17 @@ router.get('/my-branches', protect, authorize('Gym Owner', 'Company Admin', 'Sup
 router.post('/branches', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, createTenantBranch);
 router.put('/branches/:id', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, updateTenantBranch);
 router.put('/branches/:id/setup', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, completeBranchSetup);
+router.put('/branches/:id/customize', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, customizeBranchWebsite);
 router.put('/branches/:id/publish', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, publishTenantBranch);
 router.put('/branches/:id/unpublish', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, unpublishTenantBranch);
 router.put('/branches/:id/toggle-status', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, toggleTenantBranchStatus);
 router.delete('/branches/:id', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, deleteTenantBranch);
+
+// Custom Tenant Membership Plans
+router.get('/my-plans', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyTenantPlans);
+router.post('/plans', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, createTenantPlan);
+router.put('/plans/:id', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, updateTenantPlan);
+router.delete('/plans/:id', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, deleteTenantPlan);
 
 // Trainers
 router.get('/my-trainers', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyTrainers);

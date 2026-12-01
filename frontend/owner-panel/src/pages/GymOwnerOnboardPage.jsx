@@ -700,14 +700,24 @@ export default function GymOwnerOnboardPage() {
         {/* ==================================================== */}
         {!loadingVerify && !verifyError && currentStep === 'add-branch' && (
           <div className="bg-[#090909] border border-white/10 rounded-2xl p-6 sm:p-10 shadow-2xl space-y-6">
-            <div className="border-b border-white/10 pb-4">
-              <span className="text-[10px] font-mono tracking-widest text-emerald-400 uppercase bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                Stage 4: Initial Facility Setup
-              </span>
-              <h2 className="text-xl font-bold text-white mt-1">Configure Your Sanctuary Branch</h2>
-              <p className="text-xs text-neutral-400 mt-1">
-                Your subscription is active. Complete facility address, GPS coordinates, and property verification documents. Our backend will perform geodesic geofence checks before submission.
-              </p>
+            <div className="border-b border-white/10 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-mono tracking-widest text-emerald-400 uppercase bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                  Subscription Active &bull; Dashboard Unlocked
+                </span>
+                <h2 className="text-xl font-bold text-white mt-1">Configure Your Sanctuary Branch</h2>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Your subscription is active and your Gym Owner Dashboard is unlocked. Submit your first gym branch below or enter your dashboard anytime.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="shrink-0 px-4 py-2.5 rounded-lg bg-[#161616] border border-[#c5a880]/40 hover:border-[#c5a880] text-[#c5a880] text-xs font-mono uppercase tracking-wider font-bold flex items-center gap-1.5 transition"
+              >
+                <span>Open Dashboard</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             {branchError && (

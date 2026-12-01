@@ -9,6 +9,7 @@ import MemberPortalModal from '../components/MemberPortalModal';
 import GymOwnerRegisterModal from '../components/GymOwnerRegisterModal';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
+import { getTenantSubdomain } from '../utils/tenantDomain';
 
 const getOwnerPortalUrl = () => {
   if (import.meta.env.VITE_OWNER_APP_URL) {
@@ -28,10 +29,20 @@ export default function PublicLayout() {
   const { showToast } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
-  const isGymVisitor = location.pathname.startsWith('/gym/') || location.pathname.startsWith('/club/');
+  const tenantSubdomain = getTenantSubdomain();
+  const isGymVisitor =
+    location.pathname.startsWith('/gym/') ||
+    location.pathname.startsWith('/club/') ||
+    Boolean(tenantSubdomain);
 
   // Strict Tenant Isolation Guard: Gym visitor cannot access Super Admin visitor website
   useEffect(() => {
+    if (tenantSubdomain) {
+      if (location.pathname !== '/') {
+        navigate('/', { replace: true });
+      }
+      return;
+    }
     if (isGymVisitor) {
       const parts = location.pathname.split('/');
       const slug = parts[2];

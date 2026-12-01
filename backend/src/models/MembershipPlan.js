@@ -86,6 +86,15 @@ const MembershipPlanSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      index: true,
+    },
+    branch: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Club',
+    },
   },
   { timestamps: true }
 );

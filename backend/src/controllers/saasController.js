@@ -14,6 +14,7 @@ const Invoice = require('../models/Invoice');
 const Counter = require('../models/Counter');
 const GymOwnerApplication = require('../models/GymOwnerApplication');
 const AuditLog = require('../models/AuditLog');
+const MembershipPlan = require('../models/MembershipPlan');
 const emailService = require('../services/emailService');
 const invoiceService = require('../services/invoiceService');
 const { computeLiveStatus } = require('./clubController');
@@ -22,6 +23,110 @@ const {
   verifyAndActivateSaaSSubscription,
   enforceQuotaLimit,
 } = require('../services/saasService');
+
+// Clean subdomain generator (e.g. "Iron House" -> "ironhouse" => ironhouse.qnox.com)
+const ensureCleanSubdomain = async (gymName, excludeId = null) => {
+  const baseRaw = (gymName || 'gym')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 28) || 'partner';
+  let candidate = baseRaw;
+  let counter = 1;
+  while (true) {
+    const query = {
+      $or: [{ subdomain: candidate }, { slug: candidate }],
+      ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+    };
+    const existing = await Club.findOne(query).select('_id').lean();
+    if (!existing) return candidate;
+    counter += 1;
+    candidate = `${baseRaw}${counter}`;
+  }
+};
+
+// System Publication Checklist Evaluator
+const evaluatePublicationReadiness = async (branch, org) => {
+  const orgId = org?._id || org || branch?.organization;
+  const isApproved = branch.verificationStatus === 'APPROVED' || branch.verificationStatus === 'ACTIVE';
+  const isSubscribed = org
+    ? org.subscriptionStatus === 'ACTIVE' || org.status === 'Active'
+    : true;
+  const hasBranding = Boolean(
+    (branch.heroImage || branch.media?.heroImage) &&
+      branch.description &&
+      branch.description.trim().length >= 10
+  );
+  const hasContact = Boolean(
+    branch.address &&
+      branch.city &&
+      branch.phone &&
+      branch.email
+  );
+  const hasFacilities = Boolean(
+    (Array.isArray(branch.amenities) && branch.amenities.length > 0) ||
+      Object.values(branch.facilitiesBreakdown || {}).some(Boolean)
+  );
+
+  let customPlansCount = 0;
+  if (orgId) {
+    customPlansCount = await MembershipPlan.countDocuments({
+      organization: orgId,
+      isActive: true,
+    });
+  }
+  const hasPlans = customPlansCount > 0 || branch.verificationStatus === 'ACTIVE';
+
+  const checks = [
+    {
+      key: 'approved',
+      label: 'Super Admin Branch Verification Approved',
+      passed: isApproved,
+      detail: isApproved
+        ? `Status: ${branch.verificationStatus}`
+        : `Current status: ${branch.verificationStatus || 'PENDING_VERIFICATION'}`,
+    },
+    {
+      key: 'subscribed',
+      label: 'Active SaaS Platform Subscription',
+      passed: isSubscribed,
+      detail: isSubscribed ? 'Subscription Active' : 'Active SaaS subscription required',
+    },
+    {
+      key: 'branding',
+      label: 'Logo / Hero Banner & Gym Description',
+      passed: hasBranding,
+      detail: hasBranding ? 'Banner & description ready' : 'Add hero banner image and description (10+ chars)',
+    },
+    {
+      key: 'contact',
+      label: 'Address, Phone & Contact Email',
+      passed: hasContact,
+      detail: hasContact ? 'Verified contact details set' : 'Complete address, city, phone and email',
+    },
+    {
+      key: 'facilities',
+      label: 'Facilities & Operating Hours Configured',
+      passed: hasFacilities,
+      detail: hasFacilities ? 'Facilities & hours configured' : 'Select gym facilities or amenities',
+    },
+    {
+      key: 'plans',
+      label: 'Membership Plans Configured',
+      passed: hasPlans,
+      detail: hasPlans
+        ? `${customPlansCount || 2} active plan(s) ready`
+        : 'Add at least 1 active membership plan in Plans & Rates',
+    },
+  ];
+
+  const completedCount = checks.filter((c) => c.passed).length;
+  return {
+    canPublish: checks.every((c) => c.passed),
+    completedCount,
+    totalCount: checks.length,
+    checks,
+  };
+};
 
 const razorpayInstance = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_qnox_luxury_key',
@@ -202,19 +307,27 @@ exports.updateMyOrganization = async (req, res, next) => {
 exports.getMyBranches = async (req, res, next) => {
   try {
     const orgId = req.tenantOrgId || req.user.organization;
-    const branches = await Club.find({ organization: orgId }).sort({ createdAt: -1 });
+    const [branches, org] = await Promise.all([
+      Club.find({ organization: orgId }).sort({ createdAt: -1 }),
+      Organization.findById(orgId),
+    ]);
 
-    // Enrich branches with counts of active trainers and members, plus liveStatus
+    // Enrich branches with counts, liveStatus, subdomain, and system publication readiness
     const enrichedBranches = await Promise.all(
       branches.map(async (b) => {
-        const [trainerCount, memberCount] = await Promise.all([
+        const [trainerCount, memberCount, readiness] = await Promise.all([
           Trainer.countDocuments({ organization: orgId, branch: b._id }),
           User.countDocuments({ organization: orgId, assignedBranch: b._id, role: 'Gym Member' }),
+          evaluatePublicationReadiness(b, org),
         ]);
         const branchObj = b.toObject();
+        const resolvedSub = b.subdomain || b.slug;
+        branchObj.subdomain = resolvedSub;
+        branchObj.websiteUrl = b.websiteUrl || `https://${resolvedSub}.qnox.com`;
         branchObj.trainersCount = trainerCount;
         branchObj.membersCount = memberCount;
         branchObj.liveStatus = computeLiveStatus(b);
+        branchObj.readiness = readiness;
         return branchObj;
       })
     );
@@ -250,8 +363,15 @@ exports.createTenantBranch = async (req, res, next) => {
       isActive: false,
     };
 
+    const cleanSubdomain = await ensureCleanSubdomain(branchData.name);
+    if (!branchData.subdomain) {
+      branchData.subdomain = cleanSubdomain;
+    }
+    if (!branchData.websiteUrl) {
+      branchData.websiteUrl = `https://${branchData.subdomain}.qnox.com`;
+    }
     if (!branchData.slug) {
-      branchData.slug = branchData.name.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.random().toString(36).substring(2, 6);
+      branchData.slug = cleanSubdomain;
     }
     if (!branchData.branchCode) {
       branchData.branchCode = 'BR-' + Math.floor(1000 + Math.random() * 9000);
@@ -492,16 +612,12 @@ exports.completeBranchSetup = async (req, res, next) => {
 exports.publishTenantBranch = async (req, res, next) => {
   try {
     const orgId = req.tenantOrgId || req.user.organization;
-    const branch = await Club.findOne({ _id: req.params.id, organization: orgId });
+    const [branch, org] = await Promise.all([
+      Club.findOne({ _id: req.params.id, organization: orgId }),
+      Organization.findById(orgId),
+    ]);
     if (!branch) {
       return res.status(404).json({ success: false, message: 'Branch not found or unauthorized.' });
-    }
-
-    if (branch.verificationStatus !== 'APPROVED' && branch.verificationStatus !== 'ACTIVE') {
-      return res.status(400).json({
-        success: false,
-        message: 'Cannot publish branch: verification has not been approved by Super Admin.',
-      });
     }
 
     if (branch.operationalStatus === 'SUSPENDED') {
@@ -509,6 +625,26 @@ exports.publishTenantBranch = async (req, res, next) => {
         success: false,
         message: 'Cannot publish branch: this branch has been suspended by Super Admin.',
       });
+    }
+
+    const readiness = await evaluatePublicationReadiness(branch, org);
+    if (!readiness.canPublish) {
+      const missing = readiness.checks.filter((c) => !c.passed).map((c) => c.label);
+      return res.status(400).json({
+        success: false,
+        message: `Publication checks incomplete (${missing.join(', ')}).`,
+        readiness,
+      });
+    }
+
+    if (!branch.subdomain) {
+      branch.subdomain = await ensureCleanSubdomain(branch.name, branch._id);
+    }
+    if (!branch.websiteUrl) {
+      branch.websiteUrl = `https://${branch.subdomain}.qnox.com`;
+    }
+    if (!branch.websiteCreatedAt) {
+      branch.websiteCreatedAt = new Date();
     }
 
     branch.publicationStatus = 'PUBLISHED';
@@ -2263,8 +2399,9 @@ exports.submitInitialGymBranch = async (req, res, next) => {
       }
     }
 
-    // Branch Slug
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').slice(0, 30)}-${Math.random().toString(36).substring(2, 6)}`;
+    // Clean Subdomain & Branch Slug (e.g. ironhouse -> ironhouse.qnox.com)
+    const cleanSub = await ensureCleanSubdomain(name);
+    const slug = cleanSub;
 
     const initialVerificationStatus = hasConflict ? 'TERRITORY_REVIEW' : 'PENDING_VERIFICATION';
 
@@ -2272,6 +2409,8 @@ exports.submitInitialGymBranch = async (req, res, next) => {
       name: name.trim(),
       displayName: displayName ? displayName.trim() : name.trim(),
       slug,
+      subdomain: cleanSub,
+      websiteUrl: `https://${cleanSub}.qnox.com`,
       organization: org._id,
       address: address.trim(),
       city: city.trim(),
@@ -2431,18 +2570,19 @@ exports.approveAndActivateGymBranch = async (req, res, next) => {
       club.changeRequestNotes = '';
     }
 
-    // Determine operational readiness
-    if (club.setupChecklist && club.setupChecklist.completed) {
-      club.operationalStatus = 'ACTIVE';
-      club.publicationStatus = 'READY_TO_PUBLISH';
-      club.status = 'OPEN';
-      club.isActive = true;
-    } else {
-      club.operationalStatus = 'INACTIVE';
-      club.publicationStatus = 'DRAFT';
-      club.status = 'COMING SOON';
-      club.isActive = false;
+    // Automatically provision Visitor Website & Subdomain upon Branch Approval (e.g. ironhouse.qnox.com)
+    if (!club.subdomain) {
+      club.subdomain = await ensureCleanSubdomain(club.name, club._id);
     }
+    club.websiteUrl = club.websiteUrl || `https://${club.subdomain}.qnox.com`;
+    club.websiteCreatedAt = club.websiteCreatedAt || new Date();
+
+    // Activate operational availability and compute readiness
+    const readiness = await evaluatePublicationReadiness(club, club.organization);
+    club.operationalStatus = 'ACTIVE';
+    club.status = 'OPEN';
+    club.isActive = true;
+    club.publicationStatus = readiness.canPublish ? 'READY_TO_PUBLISH' : 'DRAFT';
 
     await club.save();
 
@@ -2735,6 +2875,258 @@ exports.getGymOwnerOnboardingStatus = async (req, res, next) => {
         onboardingStage: stage,
         stages,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Customize Gym Owner's Dedicated Visitor Website (Logo, Banner, Facilities, Contact Details)
+// @route   PUT /api/saas/branches/:id/customize
+// @access  Private (Gym Owner, Company Admin)
+exports.customizeBranchWebsite = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const [branch, org] = await Promise.all([
+      Club.findOne({ _id: req.params.id, organization: orgId }),
+      Organization.findById(orgId),
+    ]);
+    if (!branch) {
+      return res.status(404).json({ success: false, message: 'Branch not found or unauthorized.' });
+    }
+
+    const {
+      name,
+      displayName,
+      tagline,
+      description,
+      logo,
+      heroImage,
+      gallery,
+      amenities,
+      facilitiesBreakdown,
+      features,
+      openingHours,
+      operatingDays,
+      phone,
+      email,
+      address,
+      city,
+      state,
+      mapsLink,
+      websiteTheme,
+    } = req.body;
+
+    if (name !== undefined) branch.name = name.trim();
+    if (displayName !== undefined) branch.displayName = displayName.trim();
+    if (tagline !== undefined) branch.tagline = tagline;
+    if (description !== undefined) branch.description = description;
+    if (logo !== undefined) branch.logo = logo;
+    if (heroImage !== undefined) {
+      branch.heroImage = heroImage;
+      branch.media = { ...(branch.media || {}), heroImage };
+    }
+    if (Array.isArray(gallery)) {
+      branch.gallery = gallery;
+      branch.media = { ...(branch.media || {}), interiorGallery: gallery };
+    }
+    if (Array.isArray(amenities)) branch.amenities = amenities;
+    if (facilitiesBreakdown) {
+      branch.facilitiesBreakdown = { ...(branch.facilitiesBreakdown || {}), ...facilitiesBreakdown };
+    }
+    if (features) {
+      branch.features = { ...(branch.features || {}), ...features };
+    }
+    if (openingHours) branch.openingHours = openingHours;
+    if (Array.isArray(operatingDays)) branch.operatingDays = operatingDays;
+    if (phone !== undefined) branch.phone = phone;
+    if (email !== undefined) branch.email = email;
+    if (address !== undefined) branch.address = address;
+    if (city !== undefined) branch.city = city;
+    if (state !== undefined) branch.state = state;
+    if (mapsLink !== undefined) branch.mapsLink = mapsLink;
+    if (websiteTheme) {
+      branch.websiteTheme = { ...(branch.websiteTheme || {}), ...websiteTheme };
+    }
+
+    if (!branch.subdomain) {
+      branch.subdomain = await ensureCleanSubdomain(branch.name, branch._id);
+    }
+    branch.websiteUrl = branch.websiteUrl || `https://${branch.subdomain}.qnox.com`;
+    branch.websiteCreatedAt = branch.websiteCreatedAt || new Date();
+
+    const readiness = await evaluatePublicationReadiness(branch, org);
+    if (
+      readiness.canPublish &&
+      branch.publicationStatus === 'DRAFT' &&
+      ['APPROVED', 'ACTIVE'].includes(branch.verificationStatus)
+    ) {
+      branch.publicationStatus = 'READY_TO_PUBLISH';
+    }
+
+    await branch.save();
+    const branchObj = branch.toObject();
+    branchObj.liveStatus = computeLiveStatus(branch);
+    branchObj.readiness = readiness;
+
+    res.status(200).json({
+      success: true,
+      message: 'Visitor website customization saved.',
+      data: branchObj,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ==========================================
+// TENANT MEMBERSHIP PLANS MANAGEMENT
+// ==========================================
+
+// @desc    Get Gym Owner's Custom Membership Plans
+// @route   GET /api/saas/my-plans
+// @access  Private (Gym Owner, Company Admin)
+exports.getMyTenantPlans = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const plans = await MembershipPlan.find({ organization: orgId }).sort({ createdAt: 1 });
+    res.status(200).json({
+      success: true,
+      count: plans.length,
+      data: plans,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Create Custom Membership Plan for Gym Owner's Visitor Website
+// @route   POST /api/saas/plans
+// @access  Private (Gym Owner, Company Admin)
+exports.createTenantPlan = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const {
+      name,
+      subtitle,
+      description,
+      monthlyPrice,
+      quarterlyPrice,
+      halfYearlyPrice,
+      yearlyPrice,
+      benefits,
+      tag,
+      isPopular,
+      branch,
+    } = req.body;
+
+    if (!name || !monthlyPrice) {
+      return res.status(400).json({
+        success: false,
+        message: 'Plan name and monthly price are required.',
+      });
+    }
+
+    const monthly = Number(monthlyPrice);
+    const quarterly = Number(quarterlyPrice) || Math.round(monthly * 2.75);
+    const halfYearly = Number(halfYearlyPrice) || Math.round(monthly * 5.2);
+    const yearly = Number(yearlyPrice) || Math.round(monthly * 9.5);
+    const cleanOrgSuffix = String(orgId).slice(-5).toUpperCase();
+    const codeSlug = name.toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 14);
+    const code = `ORG_${cleanOrgSuffix}_${codeSlug}_${Math.floor(100 + Math.random() * 899)}`;
+
+    const plan = await MembershipPlan.create({
+      name: name.trim(),
+      code,
+      subtitle: (subtitle || `${name.trim()} Gym Residency`).trim(),
+      description: (description || `Full access membership under ${name.trim()}.`).trim(),
+      pricing: { monthly, quarterly, halfYearly, yearly },
+      benefits:
+        Array.isArray(benefits) && benefits.length > 0
+          ? benefits
+          : ['Full Strength & Cardio Floor Access', 'Locker & Shower Suite', 'Biometric QR Check-in'],
+      tag: tag || '',
+      isPopular: Boolean(isPopular),
+      organization: orgId,
+      branch: branch || undefined,
+      isActive: true,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Membership plan "${plan.name}" created.`,
+      data: plan,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Update Gym Owner's Custom Membership Plan
+// @route   PUT /api/saas/plans/:id
+// @access  Private (Gym Owner, Company Admin)
+exports.updateTenantPlan = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const plan = await MembershipPlan.findOne({ _id: req.params.id, organization: orgId });
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Plan not found or unauthorized.' });
+    }
+
+    const {
+      name,
+      subtitle,
+      description,
+      monthlyPrice,
+      quarterlyPrice,
+      halfYearlyPrice,
+      yearlyPrice,
+      benefits,
+      tag,
+      isPopular,
+      isActive,
+    } = req.body;
+
+    if (name !== undefined) plan.name = name.trim();
+    if (subtitle !== undefined) plan.subtitle = subtitle.trim();
+    if (description !== undefined) plan.description = description.trim();
+    if (tag !== undefined) plan.tag = tag;
+    if (isPopular !== undefined) plan.isPopular = Boolean(isPopular);
+    if (isActive !== undefined) plan.isActive = Boolean(isActive);
+    if (Array.isArray(benefits)) plan.benefits = benefits;
+    if (monthlyPrice !== undefined || quarterlyPrice !== undefined || halfYearlyPrice !== undefined || yearlyPrice !== undefined) {
+      plan.pricing = {
+        monthly: Number(monthlyPrice ?? plan.pricing.monthly),
+        quarterly: Number(quarterlyPrice ?? plan.pricing.quarterly),
+        halfYearly: Number(halfYearlyPrice ?? plan.pricing.halfYearly),
+        yearly: Number(yearlyPrice ?? plan.pricing.yearly),
+      };
+    }
+
+    await plan.save();
+    res.status(200).json({
+      success: true,
+      message: 'Membership plan updated.',
+      data: plan,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Delete Gym Owner's Custom Membership Plan
+// @route   DELETE /api/saas/plans/:id
+// @access  Private (Gym Owner, Company Admin)
+exports.deleteTenantPlan = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const plan = await MembershipPlan.findOneAndDelete({ _id: req.params.id, organization: orgId });
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Plan not found or unauthorized.' });
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Membership plan removed.',
     });
   } catch (err) {
     next(err);

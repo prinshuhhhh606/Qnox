@@ -286,6 +286,26 @@ const ClubSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    subdomain: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+    },
+    websiteUrl: {
+      type: String,
+      default: '',
+    },
+    websiteCreatedAt: {
+      type: Date,
+    },
+    websiteTheme: {
+      accentColor: { type: String, default: '#c5a880' },
+      showTrainers: { type: Boolean, default: true },
+      showPlans: { type: Boolean, default: true },
+      showFacilities: { type: Boolean, default: true },
+    },
     locationDocuments: [
       {
         title: { type: String, default: 'Location Proof' },

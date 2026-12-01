@@ -5,6 +5,7 @@ import {
   ChevronDown, Building2, UserCheck, Sparkles, Newspaper, Dumbbell
 } from 'lucide-react';
 import { fetchNotificationUnreadCount } from '../services/api';
+import { getTenantSubdomain } from '../utils/tenantDomain';
 import './Navbar.css';
 
 const getOwnerPortalRedirectUrl = () => {
@@ -27,7 +28,10 @@ export default function Navbar({
   onOpenGymOwnerRegister
 }) {
   const location = useLocation();
-  const isGymOwnerVisitorPage = location.pathname.startsWith('/gym/') || location.pathname.startsWith('/club/');
+  const isGymOwnerVisitorPage =
+    location.pathname.startsWith('/gym/') ||
+    location.pathname.startsWith('/club/') ||
+    Boolean(getTenantSubdomain());
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);

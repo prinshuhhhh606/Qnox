@@ -7,9 +7,12 @@ import {
 } from 'lucide-react';
 import { fetchGymPublicProfile } from '../services/api';
 import { useNotifications } from '../hooks/useNotifications';
+import { getTenantSubdomain } from '../utils/tenantDomain';
 
-export default function PublicGymPage() {
+export default function PublicGymPage({ identifierOverride = null }) {
   const { identifier } = useParams();
+  const resolvedIdentifier = identifierOverride || identifier || getTenantSubdomain();
+  const isPreview = typeof window !== 'undefined' && window.location.search.includes('preview=true');
   const navigate = useNavigate();
   const { showToast } = useNotifications();
   const outletContext = useOutletContext() || {};
@@ -28,7 +31,7 @@ export default function PublicGymPage() {
     const loadGym = async () => {
       setLoading(true);
       try {
-        const data = await fetchGymPublicProfile(identifier);
+        const data = await fetchGymPublicProfile(resolvedIdentifier, isPreview);
         if (data && data.gym) {
           setGym(data.gym);
           setPlans(data.plans || []);
@@ -45,10 +48,12 @@ export default function PublicGymPage() {
         setLoading(false);
       }
     };
-    if (identifier) {
+    if (resolvedIdentifier) {
       loadGym();
+    } else {
+      setLoading(false);
     }
-  }, [identifier]);
+  }, [resolvedIdentifier, isPreview]);
 
   const durationOptions = [
     { key: 'monthly', label: 'MONTHLY', discount: null },
@@ -185,8 +190,15 @@ export default function PublicGymPage() {
             )}
           </div>
 
-          {/* Title & Tagline */}
+          {/* Title, Logo & Tagline */}
           <div className="space-y-3">
+            {gym.logo && (
+              <img
+                src={gym.logo}
+                alt={`${gym.name} Logo`}
+                className="h-14 w-auto max-w-[180px] object-contain bg-black/70 p-2 border border-[#c5a880]/40 mb-2"
+              />
+            )}
             <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl text-white font-light tracking-tight leading-[1.1]">
               {gym.name}
             </h1>
