@@ -964,11 +964,11 @@ export default function GymOwnerDashboardPage() {
                           )}
                         </div>
                         <h4 className="text-sm font-serif text-white">
-                          Facility Dossier & 10KM Territory Policy
+                          Facility Dossier &amp; Open Territory Policy
                         </h4>
                         <p className="text-[11px] text-neutral-400 leading-relaxed font-light">
                           {hasApprovedBranch
-                            ? 'Super Admin has verified your facility documents and guaranteed geographical territory protection.'
+                            ? 'Super Admin has verified your facility documents. No KM distance restrictions apply — launch branches anywhere.'
                             : 'Your gym documents are currently being audited by Super Admin luxury concierge.'}
                         </p>
                       </div>

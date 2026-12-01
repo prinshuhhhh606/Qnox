@@ -521,12 +521,10 @@ export default function GymOwnerRegisterPage() {
                   className="w-full bg-[#121212] border border-white/10 focus:border-[#c5a880] focus:ring-1 focus:ring-[#c5a880]/30 px-4 py-3 text-xs sm:text-sm text-white focus:outline-none transition"
                 >
                   <option value="QNOX SaaS Partner Gym">QNOX SaaS Partner Gym (Independent Software Tenant)</option>
-                  <option value="QNOX Franchise Gym">QNOX Franchise Gym (Requires Territory Availability & Brand Approval)</option>
+                  <option value="QNOX Franchise Gym">QNOX Franchise Gym (Brand Partner — Open Location)</option>
                 </select>
                 <p className="text-[11px] text-neutral-400 font-light mt-2">
-                  {formData.partnershipType === 'QNOX Franchise Gym'
-                    ? 'Strict territory geofencing applies (min 5 KM clearance from company-owned luxury branches).'
-                    : 'Independent gym using QNOX software platform. Franchise restrictions do not automatically bar software onboarding.'}
+                  Open Territory Policy: Any gym owner with a valid facility &amp; SaaS subscription can register and open branches at any location without KM distance limits.
                 </p>
               </div>
 
@@ -642,7 +640,7 @@ export default function GymOwnerRegisterPage() {
               <div className="sm:col-span-2 bg-[#0d0d0d] p-4 border border-white/10 text-xs text-neutral-300 flex items-start gap-3">
                 <Info className="w-4 h-4 text-[#c5a880] shrink-0 mt-0.5" />
                 <span className="font-light leading-relaxed">
-                  Our backend calculates geodesic Haversine distance from company-owned branches (Mayfair, Soho, Canary Wharf). Default 5 KM protected territory will be automatically audited.
+                  Coordinates help members locate your gym accurately on maps. Open Territory Policy applies — no 5 KM or 10 KM distance restrictions block your onboarding.
                 </span>
               </div>
             </div>

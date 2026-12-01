@@ -452,7 +452,7 @@ export default function GymOwnerOnboardPage() {
             Gym Owner Activation & Verification Portal
           </h1>
           <p className="text-xs text-neutral-400 mt-1 max-w-lg mx-auto">
-            Strict Multi-Stage Gateway Verification: Credentials &rarr; Subscription &rarr; Branch Geofence &rarr; Super Admin Live Activation.
+            Multi-Stage Verification: Credentials &rarr; Subscription &rarr; Branch Setup &rarr; Super Admin Live Activation (No KM territory restriction).
           </p>
         </div>
 

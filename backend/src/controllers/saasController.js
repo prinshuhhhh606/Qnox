@@ -1523,10 +1523,9 @@ exports.applyGymOwner = async (req, res, next) => {
       }
     }
 
-    // 4. Evaluate Policy: Franchise vs SaaS
-    const isFranchise = partnershipType === 'QNOX Franchise Gym';
-    const effectiveConflict = isFranchise && hasTerritoryConflict;
-    const initialStatus = effectiveConflict ? 'TERRITORY_CONFLICT' : 'PENDING_APPROVAL';
+    // 4. Open Territory Policy: Any gym owner can register regardless of distance from existing branches
+    const effectiveConflict = false;
+    const initialStatus = 'PENDING_APPROVAL';
 
     // Format documents gracefully to support any structure
     const formattedDocs = (Array.isArray(documents) ? documents : []).map((doc) => ({
@@ -1637,9 +1636,7 @@ exports.applyGymOwner = async (req, res, next) => {
       console.warn('[Application Submitted Email Notice]:', mailErr.message);
     }
 
-    const responseMessage = effectiveConflict
-      ? `Your gym location falls within the protected territory of an existing QNOX Luxury Gym branch (${conflictBranch?.name || 'Company Branch'}, ${isFinite(minDistanceKm) ? minDistanceKm.toFixed(2) : 0} KM away, protected radius ${conflictBranch?.protectionRadiusKm || 5} KM). Your application requires special management review.`
-      : 'Partnership application submitted successfully. Our executive board will review your credentials and issue a private invitation link.';
+    const responseMessage = 'Partnership application submitted successfully. Our executive board will review your credentials and issue a private invitation link.';
 
     res.status(201).json({
       success: true,
@@ -1759,36 +1756,9 @@ exports.approveGymOwnerApplication = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Application not found.' });
     }
 
-    // 1. Enforce Territory Protection Policy
-    const hasConflict = application.hasTerritoryConflict || application.status === 'TERRITORY_CONFLICT';
-    if (hasConflict) {
-      if (!exceptionalApproval || !exceptionalApprovalJustification || exceptionalApprovalJustification.trim().length < 10) {
-        return res.status(400).json({
-          success: false,
-          message: 'Territory Protection Conflict: This gym location falls within the protected zone of a company-owned branch. Approval requires explicit exceptional authorization and a mandatory detailed justification (min 10 characters).',
-          hasTerritoryConflict: true,
-          conflictingBranchName: application.conflictingBranchName,
-          conflictDistanceKm: application.conflictDistanceKm,
-        });
-      }
-
-      application.exceptionalApproval = true;
-      application.exceptionalApprovalJustification = exceptionalApprovalJustification.trim();
-      application.exceptionalApprovedBy = req.user._id;
-
-      // Log in AuditLog
-      try {
-        await AuditLog.create({
-          adminId: req.user._id,
-          adminName: req.user.name || 'Super Admin',
-          action: 'TERRITORY_OVERRIDE_APPROVAL',
-          details: `Super Admin exceptional override approved for application ${application.applicationId} (${application.gymName}). Protected Branch: ${application.conflictingBranchName} (${application.conflictDistanceKm} KM away). Justification: ${exceptionalApprovalJustification.trim()}`,
-          previousValue: { status: application.status, hasTerritoryConflict: true },
-          newValue: { status: 'APPROVED', exceptionalApproval: true },
-        });
-      } catch (logErr) {
-        console.warn('[AuditLog territory override warning]:', logErr.message);
-      }
+    // Open Territory Policy: No distance/radius restriction on gym owner approval
+    if (adminNotes) {
+      application.adminNotes = adminNotes.trim();
     }
 
     // Generate random 32-byte secure invitation token
@@ -2373,37 +2343,14 @@ exports.submitInitialGymBranch = async (req, res, next) => {
     // Resolve GPS coordinates
     const coords = resolveFacilityCoordinates(latitude, longitude, city, address);
 
-    // Geofencing Check against Company-Owned Branches
-    const companyBranches = await Club.find({
-      $or: [{ gymType: 'Company-Owned' }, { isCompanyOwned: true }],
-      isActive: true,
-      isTerritoryProtected: { $ne: false },
-    });
-
-    let minDistanceKm = Infinity;
-    let conflictBranch = null;
-    let hasConflict = false;
-
-    for (const cb of companyBranches) {
-      const bLat = cb.latitude ?? 51.5118;
-      const bLon = cb.longitude ?? -0.1473;
-      const radius = cb.protectionRadiusKm || 5;
-
-      const dist = calculateHaversineDistanceKm(coords.lat, coords.lon, bLat, bLon);
-      if (dist < minDistanceKm) {
-        minDistanceKm = dist;
-      }
-      if (dist <= radius && !conflictBranch) {
-        hasConflict = true;
-        conflictBranch = cb;
-      }
-    }
+    // Open Territory Policy: Any subscribed gym owner can commission branches at any location without KM restriction
+    const hasConflict = false;
 
     // Clean Subdomain & Branch Slug (e.g. ironhouse -> ironhouse.qnox.com)
     const cleanSub = await ensureCleanSubdomain(name);
     const slug = cleanSub;
 
-    const initialVerificationStatus = hasConflict ? 'TERRITORY_REVIEW' : 'PENDING_VERIFICATION';
+    const initialVerificationStatus = 'PENDING_VERIFICATION';
 
     const club = await Club.create({
       name: name.trim(),
@@ -2439,7 +2386,7 @@ exports.submitInitialGymBranch = async (req, res, next) => {
     });
 
     // Update organization stage
-    org.onboardingStage = hasConflict ? 'TERRITORY_REVIEW' : 'GYM_VERIFICATION';
+    org.onboardingStage = 'GYM_VERIFICATION';
     await org.save();
 
     // Log in AuditLog
@@ -2447,16 +2394,14 @@ exports.submitInitialGymBranch = async (req, res, next) => {
       await AuditLog.create({
         adminName: req.user.name || 'Gym Owner',
         action: 'BRANCH_SUBMITTED_FOR_VERIFICATION',
-        details: `Gym branch "${club.name}" submitted for verification. Initial status: ${club.verificationStatus}. Nearest company branch: ${minDistanceKm !== Infinity ? minDistanceKm + ' KM' : 'None nearby'}.`,
+        details: `Gym branch "${club.name}" submitted for verification. Initial status: ${club.verificationStatus}.`,
         newValue: { clubId: club._id, status: club.verificationStatus },
       });
     } catch (logErr) {
       console.warn('[AuditLog branch submit warning]:', logErr.message);
     }
 
-    const message = hasConflict
-      ? `Your gym location falls within the protected territory of an existing QNOX Luxury Gym branch (${conflictBranch?.name}, ${minDistanceKm} KM away). Your submission requires special management review.`
-      : 'Gym branch submitted successfully for final verification. Super Admin will review your location documents and activate your sanctuary.';
+    const message = 'Gym branch submitted successfully for final verification. Super Admin will review your location documents and activate your sanctuary.';
 
     res.status(201).json({
       success: true,
@@ -2551,15 +2496,6 @@ exports.approveAndActivateGymBranch = async (req, res, next) => {
     const club = await Club.findById(clubId).populate('organization');
     if (!club) {
       return res.status(404).json({ success: false, message: 'Gym branch not found.' });
-    }
-
-    if (club.verificationStatus === 'TERRITORY_REVIEW' && !exceptionalApproval) {
-      if (!exceptionalApprovalJustification || exceptionalApprovalJustification.trim().length < 10) {
-        return res.status(400).json({
-          success: false,
-          message: 'Territory Review Conflict: This gym requires explicit exceptional approval and a detailed justification (min 10 characters).',
-        });
-      }
     }
 
     club.verificationStatus = 'APPROVED';
@@ -2842,13 +2778,9 @@ exports.getGymOwnerOnboardingStatus = async (req, res, next) => {
       {
         id: 5,
         key: 'TERRITORY_AUDIT',
-        title: 'Territory Geofence Audit',
-        description: 'Haversine distance verification vs company-owned luxury branches.',
-        status: !latestClub
-          ? 'PENDING'
-          : latestClub.verificationStatus === 'TERRITORY_REVIEW'
-          ? 'WARNING'
-          : 'COMPLETED',
+        title: 'Location Coordinates Logged',
+        description: 'GPS location recorded — open to all areas without distance limits.',
+        status: !latestClub ? 'PENDING' : 'COMPLETED',
       },
       {
         id: 6,
