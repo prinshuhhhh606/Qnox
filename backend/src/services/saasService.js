@@ -25,7 +25,16 @@ const getRazorpayClient = () => {
 };
 
 const isPlaceholderRazorpayKey = (keyId = '') => {
-  return !keyId || keyId.includes('luxury_key') || keyId.includes('placeholder');
+  const normalized = String(keyId || '').trim();
+  if (!normalized || (!normalized.startsWith('rzp_test_') && !normalized.startsWith('rzp_live_'))) {
+    return true;
+  }
+  return (
+    normalized.includes('luxury_key') ||
+    normalized.includes('placeholder') ||
+    normalized.includes('your_') ||
+    normalized.includes('dummy')
+  );
 };
 
 /**
@@ -399,23 +408,32 @@ exports.createSaaSOrder = async ({
 
   let razorpayOrder = null;
   let isLiveGatewayOrder = false;
+  const isDeployedEnv =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RENDER) ||
+    Boolean(process.env.VERCEL);
 
   if (rzp && !isPlaceholderRazorpayKey(keyId)) {
-    razorpayOrder = await rzp.orders.create({
-      amount: amountPaise,
-      currency: 'INR',
-      receipt,
-      notes: {
-        organizationId: organization._id.toString(),
-        invoiceNumber: invoice.invoiceNumber,
-        planCode: plan.code,
-        billingCycle: normalizedCycle,
-        actionType: resolvedAction,
-      },
-    });
-    isLiveGatewayOrder = true;
-  } else if (process.env.NODE_ENV === 'production' && isPlaceholderRazorpayKey(keyId)) {
-    throw new Error('Production payment gateway misconfiguration: live RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET required.');
+    try {
+      razorpayOrder = await rzp.orders.create({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt,
+        notes: {
+          organizationId: organization._id.toString(),
+          invoiceNumber: invoice.invoiceNumber,
+          planCode: plan.code,
+          billingCycle: normalizedCycle,
+          actionType: resolvedAction,
+        },
+      });
+      isLiveGatewayOrder = true;
+    } catch (rzpErr) {
+      const msg = rzpErr?.error?.description || rzpErr?.message || 'Razorpay order creation failed';
+      throw new Error(`Razorpay Gateway Error (${msg}). Verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in server environment variables.`);
+    }
+  } else if (isDeployedEnv) {
+    throw new Error('Razorpay payment gateway keys (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) are not configured on the server. Add valid Razorpay Test or Live keys in Render Environment settings.');
   } else {
     razorpayOrder = {
       id: `order_saas_${crypto.randomBytes(6).toString('hex')}`,

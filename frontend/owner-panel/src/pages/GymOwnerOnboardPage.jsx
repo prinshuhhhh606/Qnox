@@ -277,7 +277,11 @@ export default function GymOwnerOnboardPage() {
         idempotencyKey,
       });
 
-      const { organization, razorpayOrder, key } = checkoutData;
+      const { organization, razorpayOrder, key, isLiveGatewayOrder } = checkoutData;
+
+      if (!isLiveGatewayOrder || !key || key.includes('luxury_key') || key.includes('placeholder') || String(razorpayOrder?.id || '').startsWith('order_saas_')) {
+        throw new Error('Razorpay Merchant Keys (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the backend server. Add valid Razorpay Test or Live keys to process checkout.');
+      }
 
       if (typeof window.Razorpay !== 'function') {
         throw new Error('Razorpay payment gateway failed to load. Please refresh the page or check your network connection.');

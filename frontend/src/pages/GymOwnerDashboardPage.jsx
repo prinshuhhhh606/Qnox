@@ -858,6 +858,10 @@ export default function GymOwnerDashboardPage() {
       const order = orderRes?.razorpayOrder;
       const key = orderRes?.key;
 
+      if (!orderRes?.isLiveGatewayOrder || !key || key.includes('luxury_key') || key.includes('placeholder') || String(order?.id || '').startsWith('order_saas_')) {
+        throw new Error('Razorpay Merchant Keys (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the backend server. Add valid Razorpay Test or Live keys to process checkout.');
+      }
+
       if (!window.Razorpay || !order) {
         throw new Error('Razorpay payment gateway failed to load. Please refresh and ensure online connectivity.');
       }
