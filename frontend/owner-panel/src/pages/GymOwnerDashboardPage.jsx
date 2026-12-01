@@ -251,32 +251,33 @@ export default function GymOwnerDashboardPage() {
   const loadAllTenantData = async () => {
     setLoading(true);
     try {
-      const [orgRes, branchesRes, trainersRes, membersRes, invoicesRes, plansRes, tenantPlansRes, txRes] = await Promise.allSettled([
+      // Load non-gated organization, billing & branch overview endpoints first (safe when Expired/Pending)
+      const [orgRes, branchesRes, invoicesRes, plansRes, txRes] = await Promise.allSettled([
         fetchMyOrganization(),
         fetchMyTenantBranches(),
-        fetchMyTenantTrainers(),
-        fetchMyTenantMembers({ search: memberSearch, branchId: memberBranchFilter, status: memberStatusFilter }),
         fetchMyTenantInvoices(),
         fetchSaaSPlans(),
-        fetchMyTenantPlans(),
         fetchMySaaSTransactions(),
       ]);
 
+      let loadedOrg = null;
+      let loadedSub = null;
       if (orgRes.status === 'fulfilled' && orgRes.value) {
         setOrgData(orgRes.value);
-        const o = orgRes.value.organization || {};
+        loadedOrg = orgRes.value.organization || {};
+        loadedSub = orgRes.value.subscription || {};
         setSettingsForm({
-          name: o.name || '',
-          phone: o.phone || '',
-          address: o.address || '',
-          city: o.city || '',
-          state: o.state || '',
-          contactEmail: o.contactEmail || '',
-          logo: o.logo || '',
+          name: loadedOrg.name || '',
+          phone: loadedOrg.phone || '',
+          address: loadedOrg.address || '',
+          city: loadedOrg.city || '',
+          state: loadedOrg.state || '',
+          contactEmail: loadedOrg.contactEmail || '',
+          logo: loadedOrg.logo || '',
         });
         setOwnerProfileForm({
-          name: o.ownerName || currentUser?.name || '',
-          phone: currentUser?.phone || o.phone || '',
+          name: loadedOrg.ownerName || currentUser?.name || '',
+          phone: currentUser?.phone || loadedOrg.phone || '',
         });
       }
       if (branchesRes.status === 'fulfilled') {
@@ -309,12 +310,31 @@ export default function GymOwnerDashboardPage() {
           });
         }
       }
-      if (trainersRes.status === 'fulfilled') setTrainers(trainersRes.value || []);
-      if (membersRes.status === 'fulfilled') setMembers(membersRes.value || []);
       if (invoicesRes.status === 'fulfilled') setInvoices(invoicesRes.value || []);
       if (plansRes.status === 'fulfilled') setPlans(plansRes.value || []);
-      if (tenantPlansRes.status === 'fulfilled') setTenantPlans(tenantPlansRes.value || []);
       if (txRes.status === 'fulfilled') setSaasTransactions(txRes.value || []);
+
+      // Only fetch paid operational modules when SaaS subscription is actively paid & unlocked (avoids 402 console errors)
+      const isActiveSub =
+        loadedOrg &&
+        loadedOrg.subscriptionStatus === 'ACTIVE' &&
+        loadedOrg.status === 'Active' &&
+        loadedSub?.status !== 'Expired';
+
+      if (isActiveSub) {
+        const [trainersRes, membersRes, tenantPlansRes] = await Promise.allSettled([
+          fetchMyTenantTrainers(),
+          fetchMyTenantMembers({ search: memberSearch, branchId: memberBranchFilter, status: memberStatusFilter }),
+          fetchMyTenantPlans(),
+        ]);
+        if (trainersRes.status === 'fulfilled') setTrainers(trainersRes.value || []);
+        if (membersRes.status === 'fulfilled') setMembers(membersRes.value || []);
+        if (tenantPlansRes.status === 'fulfilled') setTenantPlans(tenantPlansRes.value || []);
+      } else {
+        setTrainers([]);
+        setMembers([]);
+        setTenantPlans([]);
+      }
     } catch (e) {
       console.warn('Tenant data load error:', e.message);
     } finally {
@@ -326,8 +346,13 @@ export default function GymOwnerDashboardPage() {
     loadAllTenantData();
   }, []);
 
-  // Filter members on change
+  // Filter members on change (only when active paid SaaS subscription is active)
   useEffect(() => {
+    const o = orgData?.organization;
+    const s = orgData?.subscription;
+    const isSubActive = o && o.subscriptionStatus === 'ACTIVE' && o.status === 'Active' && s?.status !== 'Expired';
+    if (loading || !isSubActive) return;
+
     fetchMyTenantMembers({ search: memberSearch, branchId: memberBranchFilter, status: memberStatusFilter })
       .then((data) => setMembers(data || []))
       .catch((e) => console.warn('Filter members error:', e.message));
@@ -338,7 +363,11 @@ export default function GymOwnerDashboardPage() {
   const isSubscriptionExpired =
     org?.subscriptionStatus === 'EXPIRED' ||
     subscription?.status === 'Expired' ||
-    org?.status === 'Expired';
+    org?.status === 'Expired' ||
+    org?.subscriptionStatus === 'SUSPENDED' ||
+    org?.status === 'Suspended' ||
+    org?.subscriptionStatus === 'PENDING_PAYMENT' ||
+    org?.subscriptionStatus === 'PAYMENT_FAILED';
   const quotas = orgData?.quotas || {
     branches: { current: branches.length, max: org.branchesLimit || 1 },
     trainers: { current: trainers.length, max: org.trainersLimit || 5 },

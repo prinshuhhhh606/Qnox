@@ -52,12 +52,13 @@ export const getOwnerPortalUrl = () => {
   ) {
     return 'http://localhost:3003';
   }
-  return 'https://owner.qnox.com';
+  // In production when VITE_OWNER_APP_URL is not configured, use embedded /gym-owner routes instead of unresolvable owner.qnox.com
+  return null;
 };
 
 /**
- * Safely navigates to standalone Owner Panel (port 3003 / owner.qnox.com) if reachable,
- * otherwise gracefully falls back to embedded /gym-owner/* routes.
+ * Safely navigates to standalone Owner Panel (when VITE_OWNER_APP_URL or local port 3003 is reachable),
+ * otherwise navigates directly to embedded /gym-owner/* routes without triggering DNS errors.
  */
 export const navigateToOwnerPortal = async ({
   targetPath = '/',
@@ -66,6 +67,15 @@ export const navigateToOwnerPortal = async ({
   fallbackPath = '/gym-owner',
 } = {}) => {
   const base = getOwnerPortalUrl();
+  if (!base) {
+    if (typeof fallbackNavigate === 'function') {
+      fallbackNavigate(fallbackPath);
+    } else {
+      window.location.href = fallbackPath;
+    }
+    return;
+  }
+
   const hash = ssoToken ? `#sso_token=${encodeURIComponent(ssoToken)}` : '';
   const fullUrl = `${base}${targetPath}${hash}`;
 

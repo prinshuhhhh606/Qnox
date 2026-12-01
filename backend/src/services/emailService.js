@@ -422,7 +422,7 @@ exports.sendSaaSRenewalReminderEmail = async ({ ownerEmail, ownerName, organizat
       <div class="code-val" style="color: ${isExpired ? '#ef4444' : '#c5a880'};">${isExpired ? 'EXPIRED • RENEWAL REQUIRED' : `EXPIRES IN ${daysRemaining} DAY(S)`}</div>
       <p style="color:#d4d4d4; font-size:12px; margin-top:8px;">All your gym branches, trainers, and member records remain safely preserved. Complete renewal to restore uninterrupted access.</p>
     </div>
-    <p style="text-align:center;"><a href="${renewUrl || 'https://owner.qnox.com'}" class="cta-btn">RENEW SAAS SUBSCRIPTION</a></p>
+    <p style="text-align:center;"><a href="${renewUrl || `${process.env.OWNER_APP_URL || process.env.FRONTEND_URL || 'https://qnox.vercel.app'}/gym-owner`}" class="cta-btn">RENEW SAAS SUBSCRIPTION</a></p>
   `;
 
   return sendEmail({
