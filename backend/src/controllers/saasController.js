@@ -212,9 +212,12 @@ exports.verifySaaSPayment = async (req, res, next) => {
     const razorpayOrderId = req.body.razorpayOrderId || req.body.razorpay_order_id;
     const razorpayPaymentId = req.body.razorpayPaymentId || req.body.razorpay_payment_id;
     const razorpaySignature = req.body.razorpaySignature || req.body.razorpay_signature;
-    const orgId = req.tenantOrgId || req.user?.organization || req.body.organizationId;
+    const orgId =
+      req.tenantOrgId ||
+      (req.user?.role === 'Super Admin' ? req.body.organizationId : req.user?.organization);
 
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      console.warn(`[SaaS Razorpay] Missing verification fields: org=${orgId}`);
       return res.status(400).json({
         success: false,
         message: 'Payment verification failed: razorpayOrderId, razorpayPaymentId, and razorpaySignature are mandatory.',
@@ -237,6 +240,7 @@ exports.verifySaaSPayment = async (req, res, next) => {
       data: result,
     });
   } catch (err) {
+    console.error(`[SaaS Razorpay] verifySaaSPayment error: orderId=${req.body?.razorpayOrderId || req.body?.razorpay_order_id || 'n/a'}, error=${err.message}`);
     res.status(err.statusCode || 400).json({
       success: false,
       code: err.code,
@@ -310,6 +314,8 @@ exports.razorpayWebhook = async (req, res) => {
             razorpaySignature: '',
             verifiedViaWebhook: true,
             webhookEventId: String(webhookEventId),
+            paidAmountPaise: paymentEntity?.amount,
+            paidCurrency: paymentEntity?.currency,
           });
         }
       }

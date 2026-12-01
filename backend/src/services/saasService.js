@@ -13,9 +13,9 @@ const invoiceService = require('./invoiceService');
 const emailService = require('./emailService');
 
 const getRazorpayConfig = () => ({
-  keyId: process.env.RAZORPAY_KEY_ID || '',
-  keySecret: process.env.RAZORPAY_KEY_SECRET || '',
-  webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '',
+  keyId: String(process.env.RAZORPAY_KEY_ID || '').trim(),
+  keySecret: String(process.env.RAZORPAY_KEY_SECRET || '').trim(),
+  webhookSecret: String(process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '').trim(),
 });
 
 const getRazorpayClient = () => {
@@ -24,16 +24,29 @@ const getRazorpayClient = () => {
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 };
 
+const isPlaceholderRazorpaySecret = (secret = '') => {
+  const normalized = String(secret || '').trim();
+  if (!normalized || normalized.length < 8) return true;
+  const lower = normalized.toLowerCase();
+  return (
+    lower.includes('luxury_secret') ||
+    lower.includes('placeholder') ||
+    lower.includes('your_') ||
+    lower.includes('dummy')
+  );
+};
+
 const isPlaceholderRazorpayKey = (keyId = '') => {
   const normalized = String(keyId || '').trim();
   if (!normalized || (!normalized.startsWith('rzp_test_') && !normalized.startsWith('rzp_live_'))) {
     return true;
   }
+  const lower = normalized.toLowerCase();
   return (
-    normalized.includes('luxury_key') ||
-    normalized.includes('placeholder') ||
-    normalized.includes('your_') ||
-    normalized.includes('dummy')
+    lower.includes('luxury_key') ||
+    lower.includes('placeholder') ||
+    lower.includes('your_') ||
+    lower.includes('dummy')
   );
 };
 
@@ -403,7 +416,7 @@ exports.createSaaSOrder = async ({
 
   const amountPaise = Math.round(invoice.pricing.totalPayable * 100);
   const receipt = `saas_${organization._id.toString().slice(-6)}_${Date.now().toString().slice(-6)}`;
-  const { keyId } = getRazorpayConfig();
+  const { keyId, keySecret } = getRazorpayConfig();
   const rzp = getRazorpayClient();
 
   let razorpayOrder = null;
@@ -413,7 +426,10 @@ exports.createSaaSOrder = async ({
     Boolean(process.env.RENDER) ||
     Boolean(process.env.VERCEL);
 
-  if (rzp && !isPlaceholderRazorpayKey(keyId)) {
+  const hasValidKeyId = Boolean(keyId) && !isPlaceholderRazorpayKey(keyId);
+  const hasValidSecret = Boolean(keySecret) && !isPlaceholderRazorpaySecret(keySecret);
+
+  if (rzp && hasValidKeyId && hasValidSecret) {
     try {
       razorpayOrder = await rzp.orders.create({
         amount: amountPaise,
@@ -428,13 +444,25 @@ exports.createSaaSOrder = async ({
         },
       });
       isLiveGatewayOrder = true;
+      console.info(
+        `[SaaS Razorpay] Order created: orderId=${razorpayOrder.id}, mode=${keyId.startsWith('rzp_live_') ? 'live' : 'test'}, org=${organization._id}, plan=${plan.code}, amountPaise=${amountPaise}`
+      );
     } catch (rzpErr) {
       const msg = rzpErr?.error?.description || rzpErr?.message || 'Razorpay order creation failed';
+      console.error(
+        `[SaaS Razorpay] Order creation failed: org=${organization._id}, plan=${plan.code}, status=${rzpErr?.statusCode || 'unknown'}, error=${msg}`
+      );
       throw new Error(`Razorpay Gateway Error (${msg}). Verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in server environment variables.`);
     }
   } else if (isDeployedEnv) {
+    console.error(
+      `[SaaS Razorpay] Missing/placeholder credentials on deployed server: keyIdValid=${hasValidKeyId}, keySecretValid=${hasValidSecret}, org=${organization._id}, plan=${plan.code}`
+    );
     throw new Error('Razorpay payment gateway keys (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) are not configured on the server. Add valid Razorpay Test or Live keys in Render Environment settings.');
   } else {
+    console.warn(
+      `[SaaS Razorpay] Local dev fallback order (non-gateway): keyIdValid=${hasValidKeyId}, keySecretValid=${hasValidSecret}, org=${organization._id}`
+    );
     razorpayOrder = {
       id: `order_saas_${crypto.randomBytes(6).toString('hex')}`,
       amount: amountPaise,
@@ -495,6 +523,8 @@ exports.verifyAndActivateSaaSSubscription = async ({
   razorpaySignature,
   verifiedViaWebhook = false,
   webhookEventId = '',
+  paidAmountPaise = null,
+  paidCurrency = null,
 }) => {
   if (!razorpayOrderId || !razorpayPaymentId) {
     throw new Error('razorpayOrderId and razorpayPaymentId are required for verification.');
@@ -567,6 +597,7 @@ exports.verifyAndActivateSaaSSubscription = async ({
       razorpaySignature
     );
     if (!isValidSignature) {
+      console.warn(`[SaaS Razorpay] Invalid signature rejected: orderId=${razorpayOrderId}, org=${organization._id}`);
       tx.status = 'FAILED';
       tx.razorpayPaymentId = razorpayPaymentId;
       tx.failureReason = 'Cryptographic HMAC SHA256 signature verification failed.';
@@ -590,6 +621,46 @@ exports.verifyAndActivateSaaSSubscription = async ({
 
       throw new Error('Payment signature verification failed. Subscription cannot be activated.');
     }
+  }
+
+  // 3b. Verify authoritative amount & currency against Razorpay payment or webhook payload
+  const expectedAmountPaise = Math.round(Number(tx.amount) * 100);
+  const expectedCurrency = String(tx.currency || 'INR').toUpperCase();
+  let observedAmountPaise = paidAmountPaise != null ? Number(paidAmountPaise) : null;
+  let observedCurrency = paidCurrency ? String(paidCurrency).toUpperCase() : null;
+
+  if (tx.isLiveGatewayOrder && !verifiedViaWebhook && observedAmountPaise == null) {
+    const rzp = getRazorpayClient();
+    const { keyId, keySecret } = getRazorpayConfig();
+    if (rzp && !isPlaceholderRazorpayKey(keyId) && !isPlaceholderRazorpaySecret(keySecret)) {
+      try {
+        const fetchedPayment = await rzp.payments.fetch(razorpayPaymentId);
+        if (fetchedPayment) {
+          if (fetchedPayment.order_id && fetchedPayment.order_id !== razorpayOrderId) {
+            throw new Error('Payment order ID does not match the authorized order.');
+          }
+          observedAmountPaise = Number(fetchedPayment.amount);
+          observedCurrency = String(fetchedPayment.currency || 'INR').toUpperCase();
+        }
+      } catch (fetchErr) {
+        console.error(`[SaaS Razorpay] Gateway payment check failed: orderId=${razorpayOrderId}, error=${fetchErr.message}`);
+        throw new Error(`Payment verification failed against Razorpay gateway: ${fetchErr.message}`);
+      }
+    }
+  }
+
+  if (
+    (observedAmountPaise != null && Math.abs(observedAmountPaise - expectedAmountPaise) > 0) ||
+    (observedCurrency && observedCurrency !== expectedCurrency)
+  ) {
+    console.warn(
+      `[SaaS Razorpay] Payment mismatch rejected: orderId=${razorpayOrderId}, expected=${expectedAmountPaise} ${expectedCurrency}, got=${observedAmountPaise} ${observedCurrency}`
+    );
+    tx.status = 'FAILED';
+    tx.razorpayPaymentId = razorpayPaymentId;
+    tx.failureReason = `Amount/currency mismatch (expected ${expectedAmountPaise} ${expectedCurrency}).`;
+    await tx.save();
+    throw new Error('Payment amount or currency does not match the authorized subscription order.');
   }
 
   // 4. Mark Invoice Paid & compute authoritative dates
@@ -716,6 +787,9 @@ exports.verifyAndActivateSaaSSubscription = async ({
     organization.onboardingStage = verifiedBranch ? 'ACTIVE_COMPLETED' : 'GYM_VERIFICATION';
   }
   await organization.save();
+  console.info(
+    `[SaaS Razorpay] Subscription activated: org=${organization._id}, plan=${plan.code}, cycle=${billingCycle}, orderId=${razorpayOrderId}, paymentId=${razorpayPaymentId}`
+  );
 
   // 8. Record Audit Log
   try {

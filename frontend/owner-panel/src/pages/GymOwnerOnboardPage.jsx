@@ -266,8 +266,10 @@ export default function GymOwnerOnboardPage() {
   };
 
   const handleInitiatePayment = async () => {
+    if (initiatingPayment) return;
     setInitiatingPayment(true);
     setPaymentError('');
+    let modalOpened = false;
 
     try {
       const idempotencyKey = `onboard_${selectedPlanCode}_${billingCycle}_${Date.now()}`;
@@ -296,6 +298,8 @@ export default function GymOwnerOnboardPage() {
         description: `Subscription: ${selectedPlanCode.toUpperCase()} (${billingCycle.toUpperCase()})`,
         order_id: razorpayOrder.id,
         handler: async (response) => {
+          setInitiatingPayment(true);
+          setPaymentError('');
           try {
             const verifyRes = await verifySaaSPayment({
               razorpayOrderId: response.razorpay_order_id,
@@ -308,10 +312,13 @@ export default function GymOwnerOnboardPage() {
             setCurrentStep('add-branch');
           } catch (verErr) {
             setPaymentError(verErr.message || 'Payment signature verification failed.');
+          } finally {
+            setInitiatingPayment(false);
           }
         },
         modal: {
           ondismiss: async () => {
+            setInitiatingPayment(false);
             await recordFailedSaaSPayment({
               razorpayOrderId: razorpayOrder.id,
               reason: 'Payment checkout closed before completion.',
@@ -330,6 +337,7 @@ export default function GymOwnerOnboardPage() {
 
       const rzp = new window.Razorpay(options);
       rzp.on('payment.failed', async (resp) => {
+        setInitiatingPayment(false);
         const desc = resp?.error?.description || 'Transaction declined by bank/gateway';
         await recordFailedSaaSPayment({
           razorpayOrderId: razorpayOrder.id,
@@ -338,11 +346,14 @@ export default function GymOwnerOnboardPage() {
         }).catch(() => {});
         setPaymentError(`Payment failed: ${desc}`);
       });
+      modalOpened = true;
       rzp.open();
     } catch (err) {
       setPaymentError(err.message || 'Failed to initiate payment gateway');
     } finally {
-      setInitiatingPayment(false);
+      if (!modalOpened) {
+        setInitiatingPayment(false);
+      }
     }
   };
 
@@ -750,7 +761,7 @@ export default function GymOwnerOnboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/')}
+                onClick={() => navigate(typeof window !== 'undefined' && window.location.pathname.startsWith('/gym-owner') ? '/gym-owner' : '/')}
                 className="shrink-0 px-4 py-2.5 rounded-lg bg-[#161616] border border-[#c5a880]/40 hover:border-[#c5a880] text-[#c5a880] text-xs font-mono uppercase tracking-wider font-bold flex items-center gap-1.5 transition"
               >
                 <span>Open Dashboard</span>
