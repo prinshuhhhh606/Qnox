@@ -175,40 +175,72 @@ export default function GymOwnerOnboardPage() {
 
   const loadPlans = async () => {
     setLoadingPlans(true);
+    const defaultFallbackPlans = [
+      {
+        code: 'starter',
+        name: 'Starter',
+        tagline: 'Single Facility & Boutique Studios',
+        monthlyPrice: 4999,
+        yearlyPrice: 47990,
+        maxBranches: 1,
+        featuresList: [
+          'Maximum Branches: 1',
+          'Gym Owner Dashboard',
+          'Member Management',
+          'Trainer Management',
+          'Membership Management',
+          'Attendance Management',
+          'Payment Management',
+          'Public Visitor Website',
+        ],
+      },
+      {
+        code: 'professional',
+        name: 'Professional',
+        tagline: 'Multi-Branch & Fast Growing Clubs',
+        monthlyPrice: 11999,
+        yearlyPrice: 115190,
+        maxBranches: 3,
+        featuresList: [
+          'Maximum Branches: 3',
+          'All Starter Features',
+          'Advanced Reports & Analytics',
+          'Multiple Branch Management',
+          'Advanced Member Management',
+          'AI Fitness Features',
+          'Priority Support',
+        ],
+      },
+      {
+        code: 'enterprise',
+        name: 'Enterprise',
+        tagline: 'Gym Franchises & Luxury Networks',
+        monthlyPrice: 24999,
+        yearlyPrice: 239990,
+        maxBranches: 999,
+        featuresList: [
+          'Unlimited Branches',
+          'All Professional Features',
+          'Advanced Business Analytics',
+          'Unlimited Branch Management',
+          'Advanced Staff Management',
+          'Premium Support',
+          'Dedicated Account Management',
+        ],
+      },
+    ];
+
     try {
       const res = await fetchSaaSPlans();
-      if (res && res.data && res.data.length > 0) {
-        setPlans(res.data);
+      const loadedPlans = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+      if (loadedPlans.length > 0) {
+        setPlans(loadedPlans);
       } else {
-        setPlans([
-          {
-            code: 'starter',
-            name: 'Starter',
-            tagline: 'Single Facility & Boutique Studios',
-            monthlyPrice: 4999,
-            yearlyPrice: 47990,
-            features: ['1 Branch Location', 'Up to 5 Master Coaches', 'Up to 100 Members', 'Digital QR Check-in', 'Revenue Telemetry'],
-          },
-          {
-            code: 'professional',
-            name: 'Professional',
-            tagline: 'Multi-Branch & Fast Growing Clubs',
-            monthlyPrice: 11999,
-            yearlyPrice: 115190,
-            features: ['3 Sanctuary Branches', 'Up to 15 Master Coaches', 'Up to 500 Members', 'AI Workout Biomechanics', 'Full Financial Audit'],
-          },
-          {
-            code: 'enterprise',
-            name: 'Enterprise',
-            tagline: 'Gym Franchises & Luxury Networks',
-            monthlyPrice: 24999,
-            yearlyPrice: 239990,
-            features: ['Unlimited Branches', 'Unlimited Master Coaches', 'Unlimited Members', 'Multi-Gym All-Access Network', 'Dedicated Account Concierge'],
-          },
-        ]);
+        setPlans(defaultFallbackPlans);
       }
     } catch (err) {
       console.warn('Could not load plans:', err.message);
+      setPlans(defaultFallbackPlans);
     } finally {
       setLoadingPlans(false);
     }
