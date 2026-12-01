@@ -2154,3 +2154,34 @@ export const fetchMultiGymAnalytics = async () => {
   if (!res.ok) throw new Error(data.message || 'Failed to fetch multi-gym analytics');
   return data.data;
 };
+
+export const fetchAdminSaaSSubscriptions = async (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  const res = await fetch(`${API_BASE}/saas/admin/subscriptions${query ? `?${query}` : ''}`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS subscriptions');
+  return data.data;
+};
+
+export const updateAdminSaaSSubscriptionStatus = async (orgId, payload) => {
+  const res = await fetch(`${API_BASE}/saas/admin/subscriptions/${orgId}/status`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to update subscription status');
+  return data;
+};
+
+export const triggerAdminSaaSExpirySweep = async () => {
+  const res = await fetch(`${API_BASE}/saas/admin/run-expiry-check`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to run expiry check');
+  return data.data;
+};

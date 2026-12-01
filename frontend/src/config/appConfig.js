@@ -5,6 +5,7 @@ export const APP_CONFIG = {
   APP_NAME: 'QNOX GYM',
   TAGLINE: 'Elevating Human Performance & Architectural Solitude',
   API_BASE_URL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  VISITOR_APP_URL: (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'),
   DEFAULT_CURRENCY: 'INR',
   DEFAULT_LOCALE: 'en-IN',
   STORAGE_KEYS: {

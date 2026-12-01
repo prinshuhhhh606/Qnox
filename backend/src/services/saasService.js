@@ -6,41 +6,112 @@ const Trainer = require('../models/Trainer');
 const Organization = require('../models/Organization');
 const SaaSSubscriptionPlan = require('../models/SaaSSubscriptionPlan');
 const OrganizationSubscription = require('../models/OrganizationSubscription');
-const Payment = require('../models/Payment');
+const SaaSTransaction = require('../models/SaaSTransaction');
 const Invoice = require('../models/Invoice');
+const AuditLog = require('../models/AuditLog');
 const invoiceService = require('./invoiceService');
 const emailService = require('./emailService');
 
-const razorpayInstance = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_qnox_luxury_key',
-  key_secret: process.env.RAZORPAY_KEY_SECRET || 'rzp_test_qnox_luxury_secret',
+const getRazorpayConfig = () => ({
+  keyId: process.env.RAZORPAY_KEY_ID || '',
+  keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '',
 });
+
+const getRazorpayClient = () => {
+  const { keyId, keySecret } = getRazorpayConfig();
+  if (!keyId || !keySecret) return null;
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+};
+
+const isPlaceholderRazorpayKey = (keyId = '') => {
+  return !keyId || keyId.includes('luxury_key') || keyId.includes('placeholder');
+};
+
+/**
+ * Cryptographic constant-time HMAC SHA256 verification for Razorpay Checkout
+ */
+exports.verifyRazorpayHmacSignature = (orderId, paymentId, signature) => {
+  const { keySecret } = getRazorpayConfig();
+  if (!keySecret || !orderId || !paymentId || !signature) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+
+  try {
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    const actualBuf = Buffer.from(String(signature), 'utf8');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Cryptographic verification for Razorpay Webhook raw payload
+ */
+exports.verifyRazorpayWebhookSignature = (rawBody, signatureHeader) => {
+  const { webhookSecret } = getRazorpayConfig();
+  if (!webhookSecret || !rawBody || !signatureHeader) {
+    return false;
+  }
+  const payloadStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody);
+  const expected = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(payloadStr)
+    .digest('hex');
+
+  try {
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    const actualBuf = Buffer.from(String(signatureHeader), 'utf8');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  } catch {
+    return false;
+  }
+};
 
 /**
  * 1. Seed Default SaaS Plans (Starter, Professional, Enterprise)
  */
 exports.seedDefaultSaaSPlans = async () => {
   const defaultPlans = [
-
     {
       name: 'Starter',
       code: 'starter',
       tagline: 'Single Facility & Boutique Studios',
-      description: 'Ideal for independent boutique gyms and single-studio owners beginning their digital journey.',
+      description: 'Ideal for independent gyms starting with 1 branch, complete member & trainer management, attendance, payments, and public website.',
       monthlyPrice: 4999,
-      yearlyPrice: 47990, // 20% discount on yearly
+      yearlyPrice: 47990,
       maxBranches: 1,
-      maxTrainers: 5,
-      maxMembers: 100,
+      maxTrainers: 10,
+      maxMembers: 250,
       modules: {
         aiWorkout: false,
         ptBooking: true,
         biometrics: false,
         analytics: true,
-        customBranding: false,
+        customBranding: true,
         qrAccess: true,
         dietPlanning: false,
+        multiBranch: false,
+        prioritySupport: false,
+        dedicatedAccountManager: false,
       },
+      featuresList: [
+        'Maximum Branches: 1',
+        'Gym Owner Dashboard',
+        'Member Management',
+        'Trainer Management',
+        'Membership Management',
+        'Attendance Management',
+        'Payment Management',
+        'Public Visitor Website',
+      ],
       isPopular: false,
       isActive: true,
     },
@@ -48,12 +119,12 @@ exports.seedDefaultSaaSPlans = async () => {
       name: 'Professional',
       code: 'professional',
       tagline: 'Multi-Branch & Fast Growing Clubs',
-      description: 'Complete management with expanded capacity, AI biomechanics, advanced analytics, and PT scheduling.',
+      description: 'Built for growing multi-branch gyms with up to 3 branches, advanced analytics, AI fitness tools, and priority support.',
       monthlyPrice: 11999,
-      yearlyPrice: 115190, // 20% discount on yearly
+      yearlyPrice: 115190,
       maxBranches: 3,
-      maxTrainers: 15,
-      maxMembers: 500,
+      maxTrainers: 30,
+      maxMembers: 1500,
       modules: {
         aiWorkout: true,
         ptBooking: true,
@@ -62,7 +133,19 @@ exports.seedDefaultSaaSPlans = async () => {
         customBranding: true,
         qrAccess: true,
         dietPlanning: true,
+        multiBranch: true,
+        prioritySupport: true,
+        dedicatedAccountManager: false,
       },
+      featuresList: [
+        'Maximum Branches: 3',
+        'All Starter Features',
+        'Advanced Reports & Analytics',
+        'Multiple Branch Management',
+        'Advanced Member Management',
+        'AI Fitness Features',
+        'Priority Support',
+      ],
       isPopular: true,
       isActive: true,
     },
@@ -70,9 +153,9 @@ exports.seedDefaultSaaSPlans = async () => {
       name: 'Enterprise',
       code: 'enterprise',
       tagline: 'Gym Franchises & Luxury Networks',
-      description: 'Unlimited scalability, dedicated multi-branch reporting, All-Access eligibility, and VIP concierge manager.',
+      description: 'Unlimited branches, enterprise business intelligence, advanced staff workflows, premium support, and dedicated account management.',
       monthlyPrice: 24999,
-      yearlyPrice: 239990, // 20% discount on yearly
+      yearlyPrice: 239990,
       maxBranches: 999,
       maxTrainers: 999,
       maxMembers: 99999,
@@ -84,7 +167,19 @@ exports.seedDefaultSaaSPlans = async () => {
         customBranding: true,
         qrAccess: true,
         dietPlanning: true,
+        multiBranch: true,
+        prioritySupport: true,
+        dedicatedAccountManager: true,
       },
+      featuresList: [
+        'Unlimited Branches',
+        'All Professional Features',
+        'Advanced Business Analytics',
+        'Unlimited Branch Management',
+        'Advanced Staff Management',
+        'Premium Support',
+        'Dedicated Account Management',
+      ],
       isPopular: false,
       isActive: true,
     },
@@ -114,6 +209,7 @@ exports.getOrCreateHQOrganization = async () => {
       ownerName: superAdmin ? superAdmin.name : 'Super Admin',
       ownerEmail: superAdmin ? superAdmin.email : 'admin@qnoxgym.com',
       status: 'Active',
+      subscriptionStatus: 'ACTIVE',
       contactEmail: 'concierge@qnoxgym.com',
       phone: '+44 20 7946 0992',
       address: '18 Grosvenor Street, Mayfair, London W1K 4QQ',
@@ -128,7 +224,8 @@ exports.getOrCreateHQOrganization = async () => {
 };
 
 /**
- * 3. Gym Owner Registration & Onboarding
+ * Legacy-compatible registration helper — provisions org strictly in Pending-Payment state
+ * (No free trial or dashboard access until payment verified).
  */
 exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gymName, location, address, planCode, billingCycle = 'monthly' }) => {
   const existingUser = await User.findOne({ email: email.toLowerCase() });
@@ -136,7 +233,7 @@ exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gym
     throw new Error('An account with this email address is already registered.');
   }
 
-  const plan = await SaaSSubscriptionPlan.findOne({ code: planCode, isActive: true });
+  const plan = await SaaSSubscriptionPlan.findOne({ code: String(planCode || 'starter').toLowerCase(), isActive: true });
   if (!plan) {
     throw new Error(`SaaS subscription plan '${planCode}' not found or inactive.`);
   }
@@ -153,12 +250,13 @@ exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gym
 
   const resolvedCity = (typeof address === 'object' && address !== null && address.city) || (typeof location === 'string' ? location.split(',')[0].trim() : '') || 'Metropolitan';
 
-  // Create Organization (Pending until payment verified)
   const organization = await Organization.create({
     name: gymName,
     slug,
     type: 'SaaS-Partner',
-    status: 'Pending-Approval',
+    status: 'Pending-Payment',
+    subscriptionStatus: 'PENDING_PAYMENT',
+    onboardingStage: 'PAYMENT_PENDING',
     contactEmail: email.toLowerCase(),
     phone,
     address: formattedAddress,
@@ -168,7 +266,6 @@ exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gym
     membersLimit: plan.maxMembers,
   });
 
-  // Create Gym Owner User
   const owner = await User.create({
     name: ownerName,
     email: email.toLowerCase(),
@@ -183,52 +280,13 @@ exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gym
   organization.ownerEmail = owner.email;
   await organization.save();
 
-  // Calculate price based on billing cycle
-  const price = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-
-  // Generate Proforma Invoice with unique QNOX-INV-YYYY-XXXXXX number
-  const invoice = await invoiceService.createSaaSInvoice({
-    organization,
-    user: owner,
-    plan,
+  const orderData = await exports.createSaaSOrder({
+    organizationId: organization._id,
+    userId: owner._id,
+    planCode: plan.code,
     billingCycle,
-    startDate: new Date(),
-    endDate: new Date(Date.now() + (billingCycle === 'yearly' ? 365 : 30) * 86400000),
+    actionType: 'Activation',
   });
-
-  // Generate Razorpay Order
-  let razorpayOrder = null;
-  try {
-    razorpayOrder = await razorpayInstance.orders.create({
-      amount: Math.round(invoice.pricing.totalPayable * 100), // in paise
-      currency: 'INR',
-      receipt: `saas_${organization._id.toString().slice(-8)}_${Date.now().toString().slice(-6)}`,
-      notes: {
-        organizationId: organization._id.toString(),
-        invoiceNumber: invoice.invoiceNumber,
-        planCode: plan.code,
-        billingCycle,
-      },
-    });
-  } catch (err) {
-    console.warn('[Razorpay Order Fallback]:', err.message);
-    razorpayOrder = {
-      id: `order_saas_${Date.now()}`,
-      amount: Math.round(invoice.pricing.totalPayable * 100),
-      currency: 'INR',
-    };
-  }
-
-  // Trigger registration confirmation email
-  try {
-    await emailService.sendSaaSRegistrationConfirmationEmail({
-      user: owner,
-      organization,
-      invoice,
-    });
-  } catch (mailErr) {
-    console.warn('[Email Notice]:', mailErr.message);
-  }
 
   return {
     owner: {
@@ -240,100 +298,388 @@ exports.registerGymOwnerAndOrg = async ({ ownerName, email, phone, password, gym
     },
     organization,
     plan,
-    invoice,
-    price,
-    billingCycle,
-    razorpayOrder,
+    invoice: orderData.invoice,
+    transaction: orderData.transaction,
+    price: orderData.invoice.pricing.totalPayable,
+    billingCycle: orderData.billingCycle,
+    razorpayOrder: orderData.razorpayOrder,
   };
 };
 
 /**
- * 4. Verify Payment & Activate SaaS Subscription
+ * 3. Create Server-Authoritative Razorpay Order & Pending SaaS Transaction
+ *    Never trusts amounts or prices supplied by frontend.
+ */
+exports.createSaaSOrder = async ({
+  organizationId,
+  userId,
+  planCode,
+  billingCycle = 'monthly',
+  actionType = 'Activation',
+  idempotencyKey = '',
+}) => {
+  const organization = await Organization.findById(organizationId).populate('owner subscription');
+  if (!organization) {
+    throw new Error('Organization not found.');
+  }
+
+  const normalizedCycle = billingCycle === 'yearly' ? 'yearly' : 'monthly';
+  const normalizedCode = String(planCode || '').toLowerCase().trim();
+  const plan = await SaaSSubscriptionPlan.findOne({ code: normalizedCode, isActive: true });
+  if (!plan) {
+    throw new Error(`SaaS subscription plan '${planCode}' not found or inactive.`);
+  }
+
+  // Validate Downgrade Policy against existing branches
+  const currentBranches = await Club.countDocuments({ organization: organization._id });
+  if (plan.maxBranches < 999 && currentBranches > plan.maxBranches) {
+    throw new Error(
+      `Cannot switch to ${plan.name} Plan (max ${plan.maxBranches} branch${plan.maxBranches === 1 ? '' : 'es'}): your gym currently has ${currentBranches} branches. Decommission excess branches first.`
+    );
+  }
+
+  // Classify Upgrade vs Downgrade vs Renewal automatically based on current subscription
+  let resolvedAction = actionType;
+  const currentSub = organization.subscription;
+  if (currentSub && currentSub.plan) {
+    const prevPlan = await SaaSSubscriptionPlan.findById(currentSub.plan);
+    if (prevPlan) {
+      if (String(prevPlan._id) === String(plan._id)) {
+        resolvedAction = 'Renewal';
+      } else if (plan.monthlyPrice > prevPlan.monthlyPrice) {
+        resolvedAction = 'Upgrade';
+      } else {
+        resolvedAction = 'Downgrade';
+      }
+    }
+  }
+
+  // Idempotency return if client re-submits exact pending idempotency key
+  if (idempotencyKey) {
+    const existingTx = await SaaSTransaction.findOne({ idempotencyKey, organization: organization._id });
+    if (existingTx && existingTx.status === 'PENDING') {
+      const existingInv = await Invoice.findOne({ invoiceNumber: existingTx.invoiceNumber });
+      return {
+        organization,
+        plan,
+        invoice: existingInv,
+        transaction: existingTx,
+        razorpayOrder: {
+          id: existingTx.razorpayOrderId,
+          amount: Math.round(existingTx.amount * 100),
+          currency: existingTx.currency,
+        },
+        billingCycle: existingTx.billingCycle,
+        actionType: existingTx.actionType,
+        key: getRazorpayConfig().keyId,
+        isLiveGatewayOrder: existingTx.isLiveGatewayOrder,
+      };
+    }
+  }
+
+  const now = new Date();
+  const periodDays = normalizedCycle === 'yearly' ? 365 : 30;
+  const endDate = new Date(now.getTime() + periodDays * 86400000);
+  const ownerUser = userId ? await User.findById(userId) : organization.owner;
+
+  // Authoritative Invoice & GST calculation strictly on backend
+  const invoice = await invoiceService.createSaaSInvoice({
+    organization,
+    user: ownerUser || organization.owner,
+    plan,
+    billingCycle: normalizedCycle,
+    startDate: now,
+    endDate,
+  });
+
+  const amountPaise = Math.round(invoice.pricing.totalPayable * 100);
+  const receipt = `saas_${organization._id.toString().slice(-6)}_${Date.now().toString().slice(-6)}`;
+  const { keyId } = getRazorpayConfig();
+  const rzp = getRazorpayClient();
+
+  let razorpayOrder = null;
+  let isLiveGatewayOrder = false;
+
+  if (rzp && !isPlaceholderRazorpayKey(keyId)) {
+    razorpayOrder = await rzp.orders.create({
+      amount: amountPaise,
+      currency: 'INR',
+      receipt,
+      notes: {
+        organizationId: organization._id.toString(),
+        invoiceNumber: invoice.invoiceNumber,
+        planCode: plan.code,
+        billingCycle: normalizedCycle,
+        actionType: resolvedAction,
+      },
+    });
+    isLiveGatewayOrder = true;
+  } else if (process.env.NODE_ENV === 'production' && isPlaceholderRazorpayKey(keyId)) {
+    throw new Error('Production payment gateway misconfiguration: live RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET required.');
+  } else {
+    razorpayOrder = {
+      id: `order_saas_${crypto.randomBytes(6).toString('hex')}`,
+      amount: amountPaise,
+      currency: 'INR',
+      receipt,
+    };
+  }
+
+  const transaction = await SaaSTransaction.create({
+    organization: organization._id,
+    user: (ownerUser && ownerUser._id) || organization.owner?._id || organization.owner,
+    subscription: organization.subscription?._id || organization.subscription || undefined,
+    plan: plan._id,
+    planCode: plan.code,
+    planName: plan.name,
+    billingCycle: normalizedCycle,
+    actionType: resolvedAction,
+    baseAmount: invoice.pricing.baseAmount,
+    taxAmount: invoice.pricing.taxAmount,
+    amount: invoice.pricing.totalPayable,
+    currency: 'INR',
+    razorpayOrderId: razorpayOrder.id,
+    idempotencyKey: idempotencyKey || undefined,
+    status: 'PENDING',
+    invoiceNumber: invoice.invoiceNumber,
+    isLiveGatewayOrder,
+  });
+
+  if (organization.subscriptionStatus !== 'ACTIVE' && organization.status !== 'Active') {
+    organization.subscriptionStatus = 'PENDING_PAYMENT';
+    organization.status = 'Pending-Payment';
+    await organization.save();
+  }
+
+  return {
+    organization,
+    plan,
+    invoice,
+    transaction,
+    razorpayOrder,
+    billingCycle: normalizedCycle,
+    actionType: resolvedAction,
+    key: keyId,
+    isLiveGatewayOrder,
+  };
+};
+
+/**
+ * 4. Verify Payment Signature (or Webhook) & Activate/Renew/Upgrade Subscription
+ *    - Enforces cryptographic HMAC SHA256 signature verification
+ *    - Enforces idempotency (prevents duplicate payment processing)
+ *    - Reads authoritative plan/amount from DB SaaSTransaction (never frontend params)
  */
 exports.verifyAndActivateSaaSSubscription = async ({
   organizationId,
   razorpayOrderId,
   razorpayPaymentId,
   razorpaySignature,
-  planCode,
-  billingCycle = 'monthly',
-  adminBypass = false,
+  verifiedViaWebhook = false,
+  webhookEventId = '',
 }) => {
-  const organization = await Organization.findById(organizationId).populate('owner');
+  if (!razorpayOrderId || !razorpayPaymentId) {
+    throw new Error('razorpayOrderId and razorpayPaymentId are required for verification.');
+  }
+  if (!verifiedViaWebhook && !razorpaySignature) {
+    throw new Error('razorpaySignature is required for payment verification.');
+  }
+
+  // 1. Lookup authoritative order transaction from database
+  const tx = await SaaSTransaction.findOne({ razorpayOrderId });
+  if (!tx) {
+    throw new Error(`No SaaS payment order found for Order ID: ${razorpayOrderId}`);
+  }
+
+  if (organizationId && String(tx.organization) !== String(organizationId)) {
+    throw new Error('Security Violation: Payment order does not belong to your organization.');
+  }
+
+  const organization = await Organization.findById(tx.organization).populate('owner subscription');
   if (!organization) {
     throw new Error('Organization not found.');
   }
 
-  const plan = await SaaSSubscriptionPlan.findOne({ code: planCode });
+  const plan = await SaaSSubscriptionPlan.findById(tx.plan);
   if (!plan) {
-    throw new Error('Subscription plan not found.');
+    throw new Error('Subscription plan record not found.');
   }
 
-  // Signature verification (unless explicit super-admin authorized bypass)
-  if (!adminBypass) {
-    const secret = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_qnox_luxury_secret';
-    const body = `${razorpayOrderId}|${razorpayPaymentId}`;
-    const expectedSignature = crypto.createHmac('sha256', secret).update(body).digest('hex');
+  // 2. Idempotency Guard: Prevent duplicate processing on already-PAID order or reused paymentId
+  if (tx.status === 'PAID') {
+    const existingSub = await OrganizationSubscription.findById(tx.subscription || organization.subscription);
+    const existingInv = await Invoice.findOne({ invoiceNumber: tx.invoiceNumber });
+    return {
+      duplicate: true,
+      alreadyProcessed: true,
+      message: 'Payment already verified and processed.',
+      organization,
+      subscription: existingSub,
+      invoice: existingInv,
+      transaction: tx,
+      plan,
+    };
+  }
 
-    if (expectedSignature !== razorpaySignature && razorpaySignature !== 'mock_saas_signature') {
+  const duplicatePaymentTx = await SaaSTransaction.findOne({
+    razorpayPaymentId,
+    status: 'PAID',
+    _id: { $ne: tx._id },
+  });
+  if (duplicatePaymentTx) {
+    const existingSub = await OrganizationSubscription.findById(organization.subscription);
+    const existingInv = await Invoice.findOne({ invoiceNumber: duplicatePaymentTx.invoiceNumber });
+    return {
+      duplicate: true,
+      alreadyProcessed: true,
+      message: 'Duplicate Razorpay Payment ID ignored (idempotent guard).',
+      organization,
+      subscription: existingSub,
+      invoice: existingInv,
+      transaction: duplicatePaymentTx,
+      plan,
+    };
+  }
+
+  // 3. Cryptographic Signature Verification (NO bypass in production or checkout)
+  if (!verifiedViaWebhook) {
+    const isValidSignature = exports.verifyRazorpayHmacSignature(
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
+    );
+    if (!isValidSignature) {
+      tx.status = 'FAILED';
+      tx.razorpayPaymentId = razorpayPaymentId;
+      tx.failureReason = 'Cryptographic HMAC SHA256 signature verification failed.';
+      await tx.save();
+
+      if (organization.subscriptionStatus !== 'ACTIVE') {
+        organization.subscriptionStatus = 'PAYMENT_FAILED';
+        organization.status = 'Payment-Failed';
+        await organization.save();
+      }
+
+      try {
+        await AuditLog.create({
+          adminId: organization.owner?._id || organization.owner,
+          adminName: organization.ownerName || 'Gym Owner',
+          action: 'SAAS_PAYMENT_SIGNATURE_FAILED',
+          details: `Invalid Razorpay signature rejected for ${organization.name} (Order: ${razorpayOrderId}).`,
+          newValue: { orderId: razorpayOrderId, paymentId: razorpayPaymentId, status: 'FAILED' },
+        });
+      } catch {}
+
       throw new Error('Payment signature verification failed. Subscription cannot be activated.');
     }
   }
 
+  // 4. Mark Invoice Paid & compute authoritative dates
   const now = new Date();
+  const billingCycle = tx.billingCycle || 'monthly';
   const periodDays = billingCycle === 'yearly' ? 365 : 30;
-  const currentPeriodEnd = new Date(now.getTime() + periodDays * 24 * 60 * 60 * 1000);
-  const gracePeriodEnd = new Date(currentPeriodEnd.getTime() + 7 * 24 * 60 * 60 * 1000); // 7-day grace period
-  const amount = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
 
-  // Find or create pending invoice for this organization
-  let invoice = await Invoice.findOne({ organization: organization._id, status: 'Unpaid' }).sort({ createdAt: -1 });
+  let existingSub = null;
+  if (organization.subscription) {
+    existingSub = await OrganizationSubscription.findById(organization.subscription._id || organization.subscription);
+  }
+
+  let currentPeriodStart = now;
+  let baseEndDate = now;
+  if (
+    existingSub &&
+    existingSub.status === 'Active' &&
+    existingSub.currentPeriodEnd &&
+    new Date(existingSub.currentPeriodEnd) > now &&
+    tx.actionType === 'Renewal'
+  ) {
+    currentPeriodStart = existingSub.currentPeriodStart || now;
+    baseEndDate = new Date(existingSub.currentPeriodEnd);
+  }
+
+  const currentPeriodEnd = new Date(baseEndDate.getTime() + periodDays * 86400000);
+  const gracePeriodEnd = new Date(currentPeriodEnd.getTime() + 7 * 86400000);
+
+  let invoice = await Invoice.findOne({ invoiceNumber: tx.invoiceNumber });
   if (!invoice) {
     invoice = await invoiceService.createSaaSInvoice({
       organization,
       user: organization.owner,
       plan,
       billingCycle,
-      startDate: now,
+      startDate: currentPeriodStart,
       endDate: currentPeriodEnd,
     });
   }
 
-  // Mark invoice as Paid
   await invoiceService.markInvoicePaid(invoice._id, {
     orderId: razorpayOrderId,
-    paymentId: razorpayPaymentId || `pay_saas_${Date.now()}`,
+    paymentId: razorpayPaymentId,
     paymentMethod: 'Razorpay',
   });
 
-  // Create or Update OrganizationSubscription
-  const subscription = await OrganizationSubscription.create({
-    organization: organization._id,
-    plan: plan._id,
+  // 5. Create or Update OrganizationSubscription
+  const historyEntry = {
+    action: tx.actionType || 'Activation',
     planName: plan.name,
+    amount: tx.amount,
     billingCycle,
-    amount: invoice.pricing.totalPayable,
-    status: 'Active',
-    currentPeriodStart: now,
-    currentPeriodEnd,
-    gracePeriodEnd,
-    razorpayOrderId,
-    razorpayPaymentId: razorpayPaymentId || `pay_${Date.now()}`,
-    autoRenew: true,
-    history: [
-      {
-        action: 'Activation',
-        planName: plan.name,
-        amount: invoice.pricing.totalPayable,
-        billingCycle,
-        date: now,
-        performedBy: organization.ownerName || 'Gym Owner',
-        notes: `Subscription activated via verified Razorpay transaction. Invoice: ${invoice.invoiceNumber}`,
-      },
-    ],
-  });
+    date: now,
+    performedBy: verifiedViaWebhook ? 'Razorpay Webhook' : (organization.ownerName || 'Gym Owner'),
+    notes: `${tx.actionType || 'Activation'} verified via Razorpay (Payment: ${razorpayPaymentId}, Invoice: ${invoice.invoiceNumber}).`,
+  };
 
-  // Activate Organization
+  let subscription;
+  if (existingSub) {
+    existingSub.plan = plan._id;
+    existingSub.planCode = plan.code;
+    existingSub.planName = plan.name;
+    existingSub.billingCycle = billingCycle;
+    existingSub.amount = tx.amount;
+    existingSub.status = 'Active';
+    existingSub.currentPeriodStart = currentPeriodStart;
+    existingSub.currentPeriodEnd = currentPeriodEnd;
+    existingSub.gracePeriodEnd = gracePeriodEnd;
+    existingSub.razorpayOrderId = razorpayOrderId;
+    existingSub.razorpayPaymentId = razorpayPaymentId;
+    existingSub.lastReminderStage = '';
+    existingSub.suspendedAt = undefined;
+    existingSub.suspensionReason = '';
+    existingSub.history.push(historyEntry);
+    subscription = await existingSub.save();
+  } else {
+    subscription = await OrganizationSubscription.create({
+      organization: organization._id,
+      plan: plan._id,
+      planCode: plan.code,
+      planName: plan.name,
+      billingCycle,
+      amount: tx.amount,
+      status: 'Active',
+      currentPeriodStart,
+      currentPeriodEnd,
+      gracePeriodEnd,
+      razorpayOrderId,
+      razorpayPaymentId,
+      autoRenew: true,
+      history: [historyEntry],
+    });
+  }
+
+  // 6. Finalize Transaction record (SaaS revenue ledger)
+  tx.status = 'PAID';
+  tx.razorpayPaymentId = razorpayPaymentId;
+  tx.razorpaySignature = razorpaySignature || tx.razorpaySignature;
+  tx.subscription = subscription._id;
+  tx.verifiedAt = now;
+  tx.failureReason = '';
+  if (verifiedViaWebhook) {
+    tx.webhookVerified = true;
+    tx.webhookEventId = webhookEventId || tx.webhookEventId;
+  }
+  await tx.save();
+
+  // 7. Activate Organization & Update Plan Quotas
   organization.subscription = subscription._id;
   organization.status = 'Active';
   organization.subscriptionStatus = 'ACTIVE';
@@ -347,32 +693,32 @@ exports.verifyAndActivateSaaSSubscription = async ({
   } else {
     const verifiedBranch = await Club.findOne({
       organization: organization._id,
-      verificationStatus: 'ACTIVE',
+      verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
     });
     organization.onboardingStage = verifiedBranch ? 'ACTIVE_COMPLETED' : 'GYM_VERIFICATION';
   }
   await organization.save();
 
-  // Create an official Payment ledger record with strict unique QNOX-INV invoiceNumber
-  const ownerId = (organization.owner && organization.owner._id) || organization.owner;
+  // 8. Record Audit Log
+  try {
+    await AuditLog.create({
+      adminId: organization.owner?._id || organization.owner,
+      adminName: organization.ownerName || 'Gym Owner',
+      action: `SAAS_${(tx.actionType || 'ACTIVATION').toUpperCase()}_VERIFIED`,
+      details: `${organization.name} completed ${tx.actionType} on ${plan.name} Plan (${billingCycle}) — ₹${tx.amount}. Invoice: ${invoice.invoiceNumber}.`,
+      newValue: {
+        organizationId: organization._id,
+        planCode: plan.code,
+        maxBranches: plan.maxBranches,
+        expiresAt: currentPeriodEnd,
+        paymentId: razorpayPaymentId,
+      },
+    });
+  } catch (logErr) {
+    console.warn('[SaaS AuditLog warning]:', logErr.message);
+  }
 
-  const payment = await Payment.create({
-    user: ownerId,
-    userName: organization.ownerName || 'Gym Owner',
-    userEmail: organization.ownerEmail || organization.contactEmail,
-    orderId: razorpayOrderId || (invoice.paymentDetails && invoice.paymentDetails.orderId) || `order_saas_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    paymentId: razorpayPaymentId || (invoice.paymentDetails && invoice.paymentDetails.paymentId) || `pay_saas_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    amount: invoice.pricing.totalPayable,
-    currency: 'INR',
-    invoiceNumber: invoice.invoiceNumber,
-    planName: `QNOX SaaS ${plan.name} (${billingCycle.toUpperCase()})`,
-    duration: billingCycle === 'yearly' ? 'yearly' : 'monthly',
-    status: 'Completed',
-    paymentMethod: 'Razorpay',
-    organization: organization._id,
-  });
-
-  // Send subscription activation confirmation email
+  // 9. Dispatch confirmation email
   try {
     await emailService.sendSaaSSubscriptionActivatedEmail({
       user: organization.owner,
@@ -385,46 +731,121 @@ exports.verifyAndActivateSaaSSubscription = async ({
   }
 
   return {
+    duplicate: false,
     organization,
     subscription,
     invoice,
-    payment,
+    transaction: tx,
     plan,
   };
 };
 
 /**
- * 5. Quota Limit Enforcement
+ * 5. Record Failed Razorpay Payment cleanly
+ */
+exports.recordFailedSaaSTransaction = async ({
+  organizationId,
+  razorpayOrderId,
+  razorpayPaymentId = '',
+  reason = 'Payment cancelled or declined by gateway.',
+  verifiedViaWebhook = false,
+  webhookEventId = '',
+}) => {
+  const tx = await SaaSTransaction.findOne({ razorpayOrderId });
+  if (!tx || tx.status === 'PAID') {
+    return tx;
+  }
+  if (organizationId && String(tx.organization) !== String(organizationId)) {
+    throw new Error('Unauthorized order reference.');
+  }
+
+  tx.status = 'FAILED';
+  if (razorpayPaymentId) tx.razorpayPaymentId = razorpayPaymentId;
+  tx.failureReason = reason;
+  if (verifiedViaWebhook) {
+    tx.webhookVerified = true;
+    tx.webhookEventId = webhookEventId;
+  }
+  await tx.save();
+
+  const org = await Organization.findById(tx.organization);
+  if (org && org.subscriptionStatus !== 'ACTIVE') {
+    org.subscriptionStatus = 'PAYMENT_FAILED';
+    org.status = 'Payment-Failed';
+    await org.save();
+  }
+
+  try {
+    await AuditLog.create({
+      adminId: org?.owner,
+      adminName: org?.ownerName || 'Gym Owner',
+      action: 'SAAS_PAYMENT_FAILED',
+      details: `SaaS payment failed for ${org?.name || tx.organization} (Order: ${razorpayOrderId}). Reason: ${reason}`,
+      newValue: { orderId: razorpayOrderId, reason, status: 'FAILED' },
+    });
+  } catch {}
+
+  return tx;
+};
+
+/**
+ * 6. Quota Limit Enforcement (Backend Strict Verification)
  */
 exports.enforceQuotaLimit = async (organizationId, resourceType) => {
   const org = await Organization.findById(organizationId).populate('subscription');
   if (!org) throw new Error('Tenant organization not found.');
 
-  // Check subscription active status
-  if (org.type === 'SaaS-Partner') {
-    if (org.status !== 'Active') {
-      throw new Error(`Your gym subscription is currently '${org.status}'. Please renew to perform this operation.`);
-    }
+  // Company-Owned QNOX sanctuaries are not SaaS partner tenants
+  if (org.type !== 'SaaS-Partner') {
+    return;
+  }
+
+  const sub = org.subscription;
+  const now = new Date();
+
+  // Auto-transition expired subscription immediately
+  if (sub && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= now && sub.status === 'Active') {
+    sub.status = 'Expired';
+    await sub.save();
+    org.subscriptionStatus = 'EXPIRED';
+    org.status = 'Expired';
+    await org.save();
+  }
+
+  if (org.subscriptionStatus !== 'ACTIVE' || org.status !== 'Active' || !sub || sub.status !== 'Active') {
+    const err = new Error(`Active paid SaaS subscription required (Current status: ${org.subscriptionStatus || org.status}). Please renew your subscription to continue.`);
+    err.statusCode = 402;
+    err.code = 'SUBSCRIPTION_REQUIRED';
+    throw err;
   }
 
   if (resourceType === 'branch') {
     const branchCount = await Club.countDocuments({ organization: organizationId });
-    if (branchCount >= org.branchesLimit) {
-      throw new Error(`Branch quota limit (${org.branchesLimit}) reached for your plan. Please upgrade to add more branches.`);
+    if (org.branchesLimit < 999 && branchCount >= org.branchesLimit) {
+      const err = new Error(`Branch limit (${org.branchesLimit}) reached for your current plan. Upgrade to Professional (3 branches) or Enterprise (Unlimited) to add more branches.`);
+      err.statusCode = 403;
+      err.code = 'BRANCH_LIMIT_REACHED';
+      throw err;
     }
   }
 
   if (resourceType === 'trainer') {
     const trainerCount = await Trainer.countDocuments({ organization: organizationId });
-    if (trainerCount >= org.trainersLimit) {
-      throw new Error(`Trainer quota limit (${org.trainersLimit}) reached. Please upgrade to add more coaches.`);
+    if (org.trainersLimit < 999 && trainerCount >= org.trainersLimit) {
+      const err = new Error(`Trainer quota limit (${org.trainersLimit}) reached for your current plan. Upgrade your subscription to add more coaches.`);
+      err.statusCode = 403;
+      err.code = 'QUOTA_LIMIT_REACHED';
+      throw err;
     }
   }
 
   if (resourceType === 'member') {
     const memberCount = await User.countDocuments({ organization: organizationId, role: 'Gym Member' });
-    if (memberCount >= org.membersLimit) {
-      throw new Error(`Member capacity limit (${org.membersLimit}) reached for your current plan.`);
+    if (org.membersLimit < 99999 && memberCount >= org.membersLimit) {
+      const err = new Error(`Member capacity limit (${org.membersLimit}) reached for your current plan. Please upgrade.`);
+      err.statusCode = 403;
+      err.code = 'QUOTA_LIMIT_REACHED';
+      throw err;
     }
   }
 };

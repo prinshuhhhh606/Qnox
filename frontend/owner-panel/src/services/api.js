@@ -169,6 +169,25 @@ export const verifySaaSPayment = async (payload) => {
   return data;
 };
 
+export const recordFailedSaaSPayment = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/payment-failed`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  return data;
+};
+
+export const fetchMySaaSTransactions = async () => {
+  const res = await fetch(`${API_BASE}/saas/my-transactions`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS payment transactions');
+  return data.data;
+};
+
 export const submitInitialGymBranch = async (payload) => {
   const res = await fetch(`${API_BASE}/saas/branches/submit-initial`, {
     method: 'POST',

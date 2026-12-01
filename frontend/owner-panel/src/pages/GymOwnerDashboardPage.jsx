@@ -39,6 +39,8 @@ import {
   fetchMyTenantInvoices,
   upgradeSaaSSubscription,
   verifySaaSPayment,
+  recordFailedSaaSPayment,
+  fetchMySaaSTransactions,
   fetchSaaSPlans,
   changeOwnerPassword,
   updateOwnerProfile,
@@ -68,7 +70,9 @@ export default function GymOwnerDashboardPage() {
   const [trainers, setTrainers] = useState([]);
   const [members, setMembers] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [saasTransactions, setSaasTransactions] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [upgradeBillingCycle, setUpgradeBillingCycle] = useState('monthly');
   const [tenantPlans, setTenantPlans] = useState([]);
   const [analytics, setAnalytics] = useState(null);
 
@@ -247,7 +251,7 @@ export default function GymOwnerDashboardPage() {
   const loadAllTenantData = async () => {
     setLoading(true);
     try {
-      const [orgRes, branchesRes, trainersRes, membersRes, invoicesRes, plansRes, tenantPlansRes] = await Promise.allSettled([
+      const [orgRes, branchesRes, trainersRes, membersRes, invoicesRes, plansRes, tenantPlansRes, txRes] = await Promise.allSettled([
         fetchMyOrganization(),
         fetchMyTenantBranches(),
         fetchMyTenantTrainers(),
@@ -255,6 +259,7 @@ export default function GymOwnerDashboardPage() {
         fetchMyTenantInvoices(),
         fetchSaaSPlans(),
         fetchMyTenantPlans(),
+        fetchMySaaSTransactions(),
       ]);
 
       if (orgRes.status === 'fulfilled' && orgRes.value) {
@@ -309,6 +314,7 @@ export default function GymOwnerDashboardPage() {
       if (invoicesRes.status === 'fulfilled') setInvoices(invoicesRes.value || []);
       if (plansRes.status === 'fulfilled') setPlans(plansRes.value || []);
       if (tenantPlansRes.status === 'fulfilled') setTenantPlans(tenantPlansRes.value || []);
+      if (txRes.status === 'fulfilled') setSaasTransactions(txRes.value || []);
     } catch (e) {
       console.warn('Tenant data load error:', e.message);
     } finally {
@@ -329,11 +335,21 @@ export default function GymOwnerDashboardPage() {
 
   const org = orgData?.organization || {};
   const subscription = orgData?.subscription || {};
+  const isSubscriptionExpired =
+    org?.subscriptionStatus === 'EXPIRED' ||
+    subscription?.status === 'Expired' ||
+    org?.status === 'Expired';
   const quotas = orgData?.quotas || {
     branches: { current: branches.length, max: org.branchesLimit || 1 },
     trainers: { current: trainers.length, max: org.trainersLimit || 5 },
     members: { current: members.length, max: org.membersLimit || 100 },
   };
+
+  useEffect(() => {
+    if (!loading && isSubscriptionExpired && activeTab !== 'billing') {
+      setActiveTab('billing');
+    }
+  }, [loading, isSubscriptionExpired, activeTab]);
 
   // Branch Handlers
   const handleSaveBranch = async (actionType = 'SUBMIT') => {
@@ -828,57 +844,77 @@ export default function GymOwnerDashboardPage() {
     }
   };
 
-  // Plan Upgrade Handler
-  const handleUpgradePlan = async (planCode, billingCycle = 'monthly') => {
+  // Plan Upgrade / Downgrade / Renewal Handler (Authoritative Razorpay Order + HMAC Verify)
+  const handleUpgradePlan = async (planCode, billingCycle = 'monthly', actionType = 'Upgrade') => {
     setActionLoading(true);
     try {
-      const upgradeRes = await upgradeSaaSSubscription({ planCode, billingCycle });
-      const order = upgradeRes?.razorpayOrder;
+      const idempotencyKey = `${actionType.toLowerCase()}_${planCode}_${billingCycle}_${Date.now()}`;
+      const orderRes = await upgradeSaaSSubscription({
+        planCode,
+        billingCycle,
+        actionType,
+        idempotencyKey,
+      });
+      const order = orderRes?.razorpayOrder;
+      const key = orderRes?.key;
 
-      if (window.Razorpay && order) {
-        const options = {
-          key: 'rzp_test_qnox_luxury_key',
-          amount: order.amount,
-          currency: 'INR',
-          name: 'QNOX SANCTUARY NETWORKS',
-          description: `SaaS Plan Upgrade: ${planCode.toUpperCase()}`,
-          order_id: order.id,
-          handler: async (response) => {
-            try {
-              await verifySaaSPayment({
-                organizationId: org._id,
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-                planCode,
-                billingCycle,
-              });
-              showToast({ type: 'success', message: 'Plan upgraded successfully!' });
-              setShowUpgradeModal(false);
-              loadAllTenantData();
-            } catch (vErr) {
-              showToast({ type: 'error', message: 'Payment verification failed: ' + vErr.message });
-            }
-          },
-          prefill: {
-            name: org.ownerName || currentUser?.name,
-            email: org.contactEmail || currentUser?.email,
-          },
-          theme: { color: '#c5a880' },
-        };
-        const rzp = new window.Razorpay(options);
-        rzp.open();
-      } else {
-        await verifySaaSPayment({
-          organizationId: org._id,
-          planCode,
-          billingCycle,
-          adminBypass: true,
-        });
-        showToast({ type: 'success', message: `Upgraded to ${planCode.toUpperCase()} plan!` });
-        setShowUpgradeModal(false);
-        loadAllTenantData();
+      if (!window.Razorpay || !order) {
+        throw new Error('Razorpay payment gateway failed to load. Please refresh and ensure online connectivity.');
       }
+
+      const options = {
+        key,
+        amount: order.amount,
+        currency: order.currency || 'INR',
+        name: 'QNOX SANCTUARY NETWORKS',
+        description: `SaaS ${actionType}: ${planCode.toUpperCase()} (${billingCycle.toUpperCase()})`,
+        order_id: order.id,
+        handler: async (response) => {
+          try {
+            await verifySaaSPayment({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            showToast({
+              type: 'success',
+              message: `${actionType} completed and cryptographically verified for ${planCode.toUpperCase()} Plan!`,
+            });
+            setShowUpgradeModal(false);
+            loadAllTenantData();
+          } catch (vErr) {
+            showToast({ type: 'error', message: 'Payment verification failed: ' + vErr.message });
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            await recordFailedSaaSPayment({
+              razorpayOrderId: order.id,
+              reason: 'Checkout dismissed before payment completion.',
+            }).catch(() => {});
+            loadAllTenantData();
+          },
+        },
+        prefill: {
+          name: org.ownerName || currentUser?.name,
+          email: org.contactEmail || currentUser?.email,
+          contact: org.phone || currentUser?.phone,
+        },
+        theme: { color: '#c5a880' },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', async (resp) => {
+        const desc = resp?.error?.description || 'Transaction declined at Razorpay.';
+        await recordFailedSaaSPayment({
+          razorpayOrderId: order.id,
+          razorpayPaymentId: resp?.error?.metadata?.payment_id || '',
+          reason: desc,
+        }).catch(() => {});
+        showToast({ type: 'error', message: `Payment failed: ${desc}` });
+        loadAllTenantData();
+      });
+      rzp.open();
     } catch (err) {
       showToast({ type: 'error', message: err.message });
     } finally {
@@ -952,21 +988,26 @@ export default function GymOwnerDashboardPage() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const isLockedForExpiry = isSubscriptionExpired && item.id !== 'billing';
               return (
                 <button
                   key={item.id}
+                  disabled={isLockedForExpiry}
                   onClick={() => {
+                    if (isLockedForExpiry) return;
                     setActiveTab(item.id);
                     setSidebarOpen(false);
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-mono tracking-wider uppercase transition-all rounded ${
-                    isActive
+                    isLockedForExpiry
+                      ? 'text-neutral-600 opacity-50 cursor-not-allowed'
+                      : isActive
                       ? 'bg-[#c5a880] text-black font-semibold shadow-lg shadow-[#c5a880]/10'
                       : 'text-neutral-400 hover:text-white hover:bg-neutral-900/60'
                   }`}
                 >
                   <div className="flex items-center space-x-3">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    {isLockedForExpiry ? <Lock className="w-4 h-4 shrink-0" /> : <Icon className="w-4 h-4 shrink-0" />}
                     <span>{item.label}</span>
                   </div>
                   {item.count !== undefined && (
@@ -2424,36 +2465,200 @@ export default function GymOwnerDashboardPage() {
             </div>
           )}
 
-          {/* TAB 5: BILLING & INVOICES */}
+          {/* TAB 5: SUBSCRIPTION & BILLING */}
           {activeTab === 'billing' && (
             <div className="space-y-6">
-              
-              {/* Subscription Plan Status Banner */}
-              <div className="bg-[#0b0b0b] border border-neutral-800 p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                <div>
-                  <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest block mb-1">
-                    CURRENT SAAS PLAN & CONTRACT
-                  </span>
-                  <h3 className="text-3xl font-serif text-[#c5a880] uppercase tracking-wide">
-                    {subscription?.planName || 'STARTER'} PLAN
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-3 mt-2 text-xs font-mono text-neutral-400">
-                    <span>Billing: <strong className="text-white uppercase">{subscription?.billingCycle || 'Monthly'}</strong></span>
-                    <span>•</span>
-                    <span>Status: <strong className="text-emerald-400 uppercase">{org.status || 'Active'}</strong></span>
-                    <span>•</span>
-                    <span>Expires: <strong className="text-white">{subscription?.endDate ? new Date(subscription.endDate).toLocaleDateString() : 'Active'}</strong></span>
+
+              {/* Expiry Alert Banner when SaaS Subscription Expired (Data Preserved) */}
+              {isSubscriptionExpired && (
+                <div className="p-5 bg-rose-950/30 border border-rose-500/50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div className="flex items-start space-x-3">
+                    <AlertTriangle className="w-6 h-6 text-rose-400 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-sm font-mono font-bold text-rose-300 uppercase tracking-wider">
+                        SaaS Subscription Expired — Renewal Required
+                      </h4>
+                      <p className="text-xs text-neutral-300 mt-1">
+                        Operational modules &amp; public sanctuary check-ins are paused. All your gym branches, trainers, members &amp; historical invoices remain safely preserved. Renew now to restore instant access.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      handleUpgradePlan(
+                        subscription?.planCode || 'starter',
+                        subscription?.billingCycle || 'monthly',
+                        'Renewal'
+                      )
+                    }
+                    disabled={actionLoading}
+                    className="shrink-0 px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs uppercase font-bold tracking-wider"
+                  >
+                    RENEW SUBSCRIPTION NOW
+                  </button>
+                </div>
+              )}
+
+              {/* Subscription Plan Status & Usage Summary */}
+              <div className="bg-[#0b0b0b] border border-neutral-800 p-6 space-y-6">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 border-b border-neutral-800 pb-6">
+                  <div>
+                    <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest block mb-1">
+                      CURRENT SAAS SUBSCRIPTION &amp; LICENSE CONTRACT
+                    </span>
+                    <h3 className="text-3xl font-serif text-[#c5a880] uppercase tracking-wide">
+                      {subscription?.planName || 'STARTER'} PLAN
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-3 mt-2 text-xs font-mono text-neutral-400">
+                      <span>
+                        Price:{' '}
+                        <strong className="text-white">
+                          ₹{(subscription?.amount || (subscription?.planCode === 'enterprise' ? 24999 : subscription?.planCode === 'professional' ? 11999 : 4999)).toLocaleString('en-IN')}
+                        </strong>{' '}
+                        ({subscription?.billingCycle || 'Monthly'})
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Payment Status:{' '}
+                        <strong
+                          className={`uppercase ${
+                            org.subscriptionStatus === 'ACTIVE' && !isSubscriptionExpired
+                              ? 'text-emerald-400'
+                              : isSubscriptionExpired
+                              ? 'text-rose-400'
+                              : 'text-amber-400'
+                          }`}
+                        >
+                          {org.subscriptionStatus || org.status || 'PENDING_PAYMENT'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      onClick={() =>
+                        handleUpgradePlan(
+                          subscription?.planCode || 'starter',
+                          subscription?.billingCycle || 'monthly',
+                          'Renewal'
+                        )
+                      }
+                      disabled={actionLoading}
+                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs uppercase tracking-widest font-semibold flex items-center space-x-2 transition-all"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>RENEW SUBSCRIPTION</span>
+                    </button>
+                    <button
+                      onClick={() => setShowUpgradeModal(true)}
+                      className="px-5 py-2.5 bg-[#c5a880] hover:bg-[#d8be98] text-black font-mono text-xs uppercase tracking-widest font-semibold flex items-center space-x-2 transition-all"
+                    >
+                      <Zap className="w-4 h-4" />
+                      <span>UPGRADE / CHANGE PLAN</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-3">
-                  <button
-                    onClick={() => setShowUpgradeModal(true)}
-                    className="px-5 py-2.5 bg-[#c5a880] hover:bg-[#d8be98] text-black font-mono text-xs uppercase tracking-widest font-semibold flex items-center space-x-2 transition-all"
-                  >
-                    <Zap className="w-4 h-4" />
-                    <span>UPGRADE OR RENEW</span>
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono text-xs">
+                  <div className="p-4 bg-[#121212] border border-neutral-800/80">
+                    <span className="text-[10px] text-neutral-500 uppercase block">Branch Usage</span>
+                    <span className="text-lg text-white font-bold mt-1 block">
+                      {quotas.branches.current} / {quotas.branches.max >= 999 ? 'Unlimited' : quotas.branches.max} Branches
+                    </span>
+                  </div>
+                  <div className="p-4 bg-[#121212] border border-neutral-800/80">
+                    <span className="text-[10px] text-neutral-500 uppercase block">Subscription Start Date</span>
+                    <span className="text-sm text-white font-bold mt-1 block">
+                      {subscription?.currentPeriodStart
+                        ? new Date(subscription.currentPeriodStart).toLocaleDateString('en-IN')
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="p-4 bg-[#121212] border border-neutral-800/80">
+                    <span className="text-[10px] text-neutral-500 uppercase block">Subscription Expiry Date</span>
+                    <span className={`text-sm font-bold mt-1 block ${isSubscriptionExpired ? 'text-rose-400' : 'text-emerald-400'}`}>
+                      {subscription?.currentPeriodEnd
+                        ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-IN')
+                        : 'Pending'}
+                    </span>
+                  </div>
+                  <div className="p-4 bg-[#121212] border border-neutral-800/80">
+                    <span className="text-[10px] text-neutral-500 uppercase block">Auto-Renewal Reminders</span>
+                    <span className="text-sm text-[#c5a880] font-bold mt-1 block">
+                      7d / 3d / 1d Active
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* SaaS Payment History Ledger (Separated from Gym Customer Payments) */}
+              <div className="space-y-4">
+                <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
+                  <div>
+                    <h4 className="font-serif text-lg text-white">SaaS Payment History</h4>
+                    <p className="text-xs text-neutral-400 font-mono">Cryptographically verified Razorpay transactions</p>
+                  </div>
+                  <span className="text-xs font-mono text-neutral-400">{saasTransactions.length} Transactions</span>
+                </div>
+
+                <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono">
+                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800">
+                      <tr>
+                        <th className="py-3 px-4">Date</th>
+                        <th className="py-3 px-4">Order / Payment ID</th>
+                        <th className="py-3 px-4">Plan &amp; Action</th>
+                        <th className="py-3 px-4 text-right">Amount (Incl. GST)</th>
+                        <th className="py-3 px-4 text-center">Verification</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-900">
+                      {saasTransactions.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" className="py-6 text-center text-neutral-500">
+                            No SaaS transactions logged yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        saasTransactions.map((tx) => (
+                          <tr key={tx._id} className="hover:bg-neutral-900/40">
+                            <td className="py-3 px-4 text-neutral-400">
+                              {new Date(tx.createdAt).toLocaleDateString('en-IN')}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="text-white">{tx.razorpayOrderId}</div>
+                              <div className="text-[10px] text-neutral-500">{tx.razorpayPaymentId || 'Awaiting completion'}</div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="text-[#c5a880] font-bold uppercase">{tx.planName}</span>{' '}
+                              <span className="text-neutral-400">({tx.actionType} • {tx.billingCycle})</span>
+                            </td>
+                            <td className="py-3 px-4 text-right text-white font-bold">
+                              ₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-3 px-4 text-center text-[10px] text-neutral-300">
+                              {tx.webhookVerified ? 'Webhook + HMAC' : tx.status === 'PAID' ? 'HMAC SHA256' : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <span
+                                className={`px-2 py-0.5 text-[9px] uppercase font-bold ${
+                                  tx.status === 'PAID'
+                                    ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40'
+                                    : tx.status === 'FAILED'
+                                    ? 'bg-rose-950/60 text-rose-400 border border-rose-800/40'
+                                    : 'bg-amber-950/60 text-amber-400 border border-amber-800/40'
+                                }`}
+                              >
+                                {tx.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
@@ -3819,89 +4024,104 @@ export default function GymOwnerDashboardPage() {
         </div>
       )}
 
-      {/* MODAL 7: UPGRADE SAAS PLAN */}
+      {/* MODAL 7: UPGRADE / DOWNGRADE / RENEW SAAS PLAN */}
       {showUpgradeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
-          <div className="w-full max-w-3xl bg-[#0c0c0c] border border-[#c5a880]/40 p-6 sm:p-8 space-y-6 my-8">
-            <div className="flex justify-between items-center border-b border-neutral-800 pb-4">
+          <div className="w-full max-w-4xl bg-[#0c0c0c] border border-[#c5a880]/40 p-6 sm:p-8 space-y-6 my-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-neutral-800 pb-4 gap-4">
               <div>
-                <h3 className="text-2xl font-serif text-white">Upgrade Platform Capacity</h3>
-                <p className="text-xs font-mono text-neutral-400">Scale branches, coaches, and clientele quotas</p>
+                <h3 className="text-2xl font-serif text-white">Manage SaaS Subscription Plan</h3>
+                <p className="text-xs font-mono text-neutral-400">Upgrade, downgrade, or renew with Razorpay cryptographic verification</p>
               </div>
-              <button onClick={() => setShowUpgradeModal(false)} className="text-neutral-400 hover:text-white">✕</button>
+              <div className="flex items-center gap-3">
+                <div className="inline-flex bg-[#161616] p-1 border border-neutral-800 text-xs font-mono">
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeBillingCycle('monthly')}
+                    className={`px-3 py-1.5 uppercase font-bold ${upgradeBillingCycle === 'monthly' ? 'bg-[#c5a880] text-black' : 'text-neutral-400'}`}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeBillingCycle('yearly')}
+                    className={`px-3 py-1.5 uppercase font-bold ${upgradeBillingCycle === 'yearly' ? 'bg-[#c5a880] text-black' : 'text-neutral-400'}`}
+                  >
+                    Yearly (-20%)
+                  </button>
+                </div>
+                <button onClick={() => setShowUpgradeModal(false)} className="text-neutral-400 hover:text-white p-1">✕</button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Starter */}
-              <div className="bg-[#101010] border border-neutral-800 p-5 space-y-4 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#c5a880]">BOUTIQUE</span>
-                  <h4 className="text-xl font-serif text-white">Starter</h4>
-                  <p className="text-2xl font-mono font-bold text-white mt-2">₹4,999<span className="text-xs text-neutral-400">/mo</span></p>
-                  <ul className="text-xs text-neutral-300 space-y-2 mt-4 font-mono">
-                    <li>✓ 1 Branch</li>
-                    <li>✓ 5 Coaches</li>
-                    <li>✓ 100 Members</li>
-                    <li>✓ Invoices & Attendance</li>
-                  </ul>
-                </div>
-                <button
-                  onClick={() => handleUpgradePlan('starter')}
-                  disabled={actionLoading || subscription?.planCode === 'starter'}
-                  className="w-full py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-40 text-xs font-mono uppercase font-semibold transition-colors"
-                >
-                  {subscription?.planCode === 'starter' ? 'CURRENT PLAN' : 'SELECT'}
-                </button>
-              </div>
+              {(plans.length > 0
+                ? plans
+                : [
+                    { code: 'starter', name: 'Starter', monthlyPrice: 4999, yearlyPrice: 47990, maxBranches: 1, featuresList: ['Maximum Branches: 1', 'Gym Owner Dashboard', 'Member & Trainer Management', 'Attendance & Payments', 'Public Visitor Website'] },
+                    { code: 'professional', name: 'Professional', monthlyPrice: 11999, yearlyPrice: 115190, maxBranches: 3, isPopular: true, featuresList: ['Maximum Branches: 3', 'All Starter Features', 'Advanced Reports & Analytics', 'AI Fitness Features', 'Priority Support'] },
+                    { code: 'enterprise', name: 'Enterprise', monthlyPrice: 24999, yearlyPrice: 239990, maxBranches: 999, featuresList: ['Unlimited Branches', 'All Professional Features', 'Advanced Business Analytics', 'Advanced Staff Management', 'Dedicated Account Management'] },
+                  ]
+              ).map((p) => {
+                const isCurrent = (subscription?.planCode || '').toLowerCase() === p.code;
+                const price = upgradeBillingCycle === 'yearly' ? p.yearlyPrice : p.monthlyPrice;
+                const currentTierPrice =
+                  subscription?.planCode === 'enterprise' ? 24999 : subscription?.planCode === 'professional' ? 11999 : 4999;
+                const actionLabel = isCurrent
+                  ? 'RENEW CURRENT PLAN'
+                  : p.monthlyPrice > currentTierPrice
+                  ? 'UPGRADE PLAN'
+                  : 'DOWNGRADE PLAN';
+                const actionType = isCurrent ? 'Renewal' : p.monthlyPrice > currentTierPrice ? 'Upgrade' : 'Downgrade';
+                const exceedsBranches = p.maxBranches < 999 && quotas.branches.current > p.maxBranches;
 
-              {/* Professional */}
-              <div className="bg-[#121212] border-2 border-[#c5a880] p-5 space-y-4 flex flex-col justify-between relative shadow-xl shadow-[#c5a880]/5">
-                <div className="absolute -top-3 right-4 px-2 py-0.5 bg-[#c5a880] text-black text-[9px] font-mono uppercase font-bold tracking-widest">
-                  POPULAR
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#c5a880]">PREMIER</span>
-                  <h4 className="text-xl font-serif text-white">Professional</h4>
-                  <p className="text-2xl font-mono font-bold text-white mt-2">₹11,999<span className="text-xs text-neutral-400">/mo</span></p>
-                  <ul className="text-xs text-neutral-300 space-y-2 mt-4 font-mono">
-                    <li>✓ 3 Branches</li>
-                    <li>✓ 15 Coaches</li>
-                    <li>✓ 500 Members</li>
-                    <li>✓ AI Workout Telemetry</li>
-                    <li>✓ Multi-Branch Reports</li>
-                  </ul>
-                </div>
-                <button
-                  onClick={() => handleUpgradePlan('professional')}
-                  disabled={actionLoading || subscription?.planCode === 'professional'}
-                  className="w-full py-2 bg-[#c5a880] hover:bg-[#d8be98] disabled:opacity-40 text-black text-xs font-mono uppercase font-semibold transition-colors"
-                >
-                  {subscription?.planCode === 'professional' ? 'CURRENT PLAN' : 'UPGRADE NOW'}
-                </button>
-              </div>
+                return (
+                  <div
+                    key={p.code}
+                    className={`p-5 space-y-4 flex flex-col justify-between relative ${
+                      p.isPopular ? 'bg-[#121212] border-2 border-[#c5a880] shadow-xl shadow-[#c5a880]/5' : 'bg-[#101010] border border-neutral-800'
+                    }`}
+                  >
+                    {p.isPopular && (
+                      <div className="absolute -top-3 right-4 px-2 py-0.5 bg-[#c5a880] text-black text-[9px] font-mono uppercase font-bold tracking-widest">
+                        POPULAR
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-[#c5a880]">
+                        {p.maxBranches >= 999 ? 'UNLIMITED BRANCHES' : `MAX ${p.maxBranches} BRANCH${p.maxBranches === 1 ? '' : 'ES'}`}
+                      </span>
+                      <h4 className="text-xl font-serif text-white mt-0.5">{p.name}</h4>
+                      <p className="text-2xl font-mono font-bold text-white mt-2">
+                        ₹{Number(price || 0).toLocaleString('en-IN')}
+                        <span className="text-xs text-neutral-400">/{upgradeBillingCycle === 'yearly' ? 'yr' : 'mo'}</span>
+                      </p>
+                      <ul className="text-xs text-neutral-300 space-y-1.5 mt-4 font-mono">
+                        {(p.featuresList || []).map((f, idx) => (
+                          <li key={idx}>✓ {f}</li>
+                        ))}
+                      </ul>
+                    </div>
 
-              {/* Enterprise */}
-              <div className="bg-[#101010] border border-neutral-800 p-5 space-y-4 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#c5a880]">SANCTUARY ELITE</span>
-                  <h4 className="text-xl font-serif text-white">Enterprise</h4>
-                  <p className="text-2xl font-mono font-bold text-white mt-2">₹24,999<span className="text-xs text-neutral-400">/mo</span></p>
-                  <ul className="text-xs text-neutral-300 space-y-2 mt-4 font-mono">
-                    <li>✓ Unlimited Branches</li>
-                    <li>✓ Unlimited Coaches</li>
-                    <li>✓ Unlimited Members</li>
-                    <li>✓ All-Access Gym Network</li>
-                    <li>✓ Dedicated Concierge</li>
-                  </ul>
-                </div>
-                <button
-                  onClick={() => handleUpgradePlan('enterprise')}
-                  disabled={actionLoading || subscription?.planCode === 'enterprise'}
-                  className="w-full py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-40 text-xs font-mono uppercase font-semibold transition-colors"
-                >
-                  {subscription?.planCode === 'enterprise' ? 'CURRENT PLAN' : 'SELECT'}
-                </button>
-              </div>
+                    <div className="space-y-2">
+                      {exceedsBranches && (
+                        <p className="text-[10px] text-rose-400 font-mono">
+                          Requires ≤ {p.maxBranches} active branch(es) (currently {quotas.branches.current}).
+                        </p>
+                      )}
+                      <button
+                        onClick={() => handleUpgradePlan(p.code, upgradeBillingCycle, actionType)}
+                        disabled={actionLoading || exceedsBranches}
+                        className={`w-full py-2.5 text-xs font-mono uppercase font-semibold transition-colors disabled:opacity-40 ${
+                          p.isPopular ? 'bg-[#c5a880] hover:bg-[#d8be98] text-black' : 'bg-neutral-800 hover:bg-neutral-700 text-white'
+                        }`}
+                      >
+                        {actionLoading ? 'PROCESSING...' : actionLabel}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

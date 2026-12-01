@@ -79,8 +79,13 @@ app.use(cors({
 // Preflight handler
 app.options('*', cors());
 
-// Body Parsers
-app.use(express.json({ limit: '10mb' }));
+// Body Parsers (preserve rawBody buffer for Razorpay webhook cryptographic signature verification)
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static file serving for user and admin uploads

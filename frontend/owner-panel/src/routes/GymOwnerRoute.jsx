@@ -34,9 +34,17 @@ export default function GymOwnerRoute({ children }) {
 
             const status = data.organization.status;
             const subStatus = data.organization.subscriptionStatus;
-            // Unlock Dashboard Access immediately after SaaS Subscription Payment (Step 3 -> Step 4)
-            const hasActiveSubscription = subStatus === 'ACTIVE' || status === 'Active';
-            if (hasActiveSubscription && stage !== 'PAYMENT_PENDING') {
+            const subObjStatus = data.subscription?.status;
+
+            // Mandatory Paid Subscription Gate:
+            // - Never paid (PAYMENT_PENDING / PAYMENT_FAILED) -> blocked from Dashboard (must complete checkout in /onboard)
+            // - Active -> full Dashboard unlocked
+            // - Expired -> Dashboard opens strictly locked to Billing & Renewal tab (Section 7)
+            const hasPaidBefore = Boolean(data.subscription);
+            const isExpired = subStatus === 'EXPIRED' || subObjStatus === 'Expired' || status === 'Expired';
+            const isActiveSub = (subStatus === 'ACTIVE' || status === 'Active') && stage !== 'PAYMENT_PENDING';
+
+            if (isActiveSub || (hasPaidBefore && isExpired)) {
               setSubscriptionValid(true);
             } else {
               setSubscriptionValid(false);

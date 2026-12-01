@@ -408,4 +408,30 @@ exports.sendGymOwnerApplicationRejectedEmail = async ({ application, rejectionRe
   });
 };
 
+exports.sendSaaSRenewalReminderEmail = async ({ ownerEmail, ownerName, organizationName, planName, daysRemaining, expiryDate, renewUrl }) => {
+  const isExpired = daysRemaining <= 0;
+  const content = `
+    <p class="text">Dear <strong>${ownerName || 'Partner'}</strong>,</p>
+    <p class="text">${
+      isExpired
+        ? `Your QNOX SaaS Platform License for <strong>${organizationName}</strong> (${planName} Plan) expired on <strong>${expiryDate}</strong>.`
+        : `Your QNOX SaaS Platform License for <strong>${organizationName}</strong> (${planName} Plan) will expire in <strong>${daysRemaining} day(s)</strong> on <strong>${expiryDate}</strong>.`
+    }</p>
+    <div class="highlight-box">
+      <div class="code-label">SUBSCRIPTION STATUS</div>
+      <div class="code-val" style="color: ${isExpired ? '#ef4444' : '#c5a880'};">${isExpired ? 'EXPIRED • RENEWAL REQUIRED' : `EXPIRES IN ${daysRemaining} DAY(S)`}</div>
+      <p style="color:#d4d4d4; font-size:12px; margin-top:8px;">All your gym branches, trainers, and member records remain safely preserved. Complete renewal to restore uninterrupted access.</p>
+    </div>
+    <p style="text-align:center;"><a href="${renewUrl || 'https://owner.qnox.com'}" class="cta-btn">RENEW SAAS SUBSCRIPTION</a></p>
+  `;
+
+  return sendEmail({
+    to: ownerEmail,
+    subject: isExpired
+      ? `Action Required: QNOX SaaS Subscription Expired for ${organizationName}`
+      : `Renewal Notice: QNOX SaaS Plan Expires in ${daysRemaining} Day(s) [${organizationName}]`,
+    html: getLuxuryTemplate('SaaS Subscription Notice', isExpired ? 'EXPIRY ALERT' : 'RENEWAL REMINDER', content),
+  });
+};
+
 

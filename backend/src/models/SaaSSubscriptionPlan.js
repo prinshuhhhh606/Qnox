@@ -55,7 +55,15 @@ const SaaSSubscriptionPlanSchema = new mongoose.Schema(
       customBranding: { type: Boolean, default: false },
       qrAccess: { type: Boolean, default: true },
       dietPlanning: { type: Boolean, default: false },
+      multiBranch: { type: Boolean, default: false },
+      prioritySupport: { type: Boolean, default: false },
+      dedicatedAccountManager: { type: Boolean, default: false },
     },
+    featuresList: [
+      {
+        type: String,
+      },
+    ],
     isPopular: {
       type: Boolean,
       default: false,

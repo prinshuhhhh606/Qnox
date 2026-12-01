@@ -15,14 +15,19 @@ const Counter = require('../models/Counter');
 const GymOwnerApplication = require('../models/GymOwnerApplication');
 const AuditLog = require('../models/AuditLog');
 const MembershipPlan = require('../models/MembershipPlan');
+const SaaSTransaction = require('../models/SaaSTransaction');
 const emailService = require('../services/emailService');
 const invoiceService = require('../services/invoiceService');
 const { computeLiveStatus } = require('./clubController');
 const {
   registerGymOwnerAndOrg,
+  createSaaSOrder,
   verifyAndActivateSaaSSubscription,
+  recordFailedSaaSTransaction,
+  verifyRazorpayWebhookSignature,
   enforceQuotaLimit,
 } = require('../services/saasService');
+const { checkAndProcessSaaSSubscriptions } = require('../services/cronService');
 
 // Clean subdomain generator (e.g. "Iron House" -> "ironhouse" => ironhouse.qnox.com)
 const ensureCleanSubdomain = async (gymName, excludeId = null) => {
@@ -191,57 +196,157 @@ exports.registerGymOwner = async (req, res, next) => {
       },
     });
   } catch (err) {
-    res.status(400).json({
+    res.status(err.statusCode || 400).json({
       success: false,
+      code: err.code,
       message: err.message,
     });
   }
 };
 
-// @desc    Verify Razorpay Payment & Activate SaaS Subscription
+// @desc    Verify Razorpay Payment Signature & Activate/Renew/Upgrade SaaS Subscription
 // @route   POST /api/saas/verify-payment
-// @access  Public (or Gym Owner)
+// @access  Private (Gym Owner, Company Admin, Super Admin)
 exports.verifySaaSPayment = async (req, res, next) => {
   try {
-    const { organizationId, razorpayOrderId, razorpayPaymentId, razorpaySignature, planCode, billingCycle, adminBypass } = req.body;
+    const razorpayOrderId = req.body.razorpayOrderId || req.body.razorpay_order_id;
+    const razorpayPaymentId = req.body.razorpayPaymentId || req.body.razorpay_payment_id;
+    const razorpaySignature = req.body.razorpaySignature || req.body.razorpay_signature;
+    const orgId = req.tenantOrgId || req.user?.organization || req.body.organizationId;
 
-    if (!organizationId || !planCode) {
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
       return res.status(400).json({
         success: false,
-        message: 'Organization ID and plan code are required.',
+        message: 'Payment verification failed: razorpayOrderId, razorpayPaymentId, and razorpaySignature are mandatory.',
       });
     }
 
     const result = await verifyAndActivateSaaSSubscription({
-      organizationId,
-      razorpayOrderId: razorpayOrderId || `order_${Date.now()}`,
-      razorpayPaymentId: razorpayPaymentId || `pay_${Date.now()}`,
-      razorpaySignature: razorpaySignature || 'mock_saas_signature',
-      planCode: planCode.toLowerCase(),
-      billingCycle: billingCycle || 'monthly',
-      adminBypass: Boolean(adminBypass),
+      organizationId: orgId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
     });
 
     res.status(200).json({
       success: true,
-      message: 'SaaS subscription successfully verified and activated. Welcome to QNOX Network.',
+      duplicate: Boolean(result.duplicate),
+      message: result.duplicate
+        ? 'Payment already verified earlier (idempotent).'
+        : 'SaaS subscription cryptographically verified and activated.',
       data: result,
     });
   } catch (err) {
-    res.status(400).json({
+    res.status(err.statusCode || 400).json({
       success: false,
+      code: err.code,
       message: err.message,
     });
   }
 };
 
-// @desc    Get Gym Owner's Private Organization Details & Quotas
+// @desc    Record Failed SaaS Gateway Payment
+// @route   POST /api/saas/payment-failed
+// @access  Private (Gym Owner, Company Admin, Super Admin)
+exports.recordFailedSaaSPayment = async (req, res, next) => {
+  try {
+    const razorpayOrderId = req.body.razorpayOrderId || req.body.razorpay_order_id;
+    const razorpayPaymentId = req.body.razorpayPaymentId || req.body.razorpay_payment_id || '';
+    const reason = req.body.reason || req.body.description || 'Payment failed or declined at Razorpay gateway.';
+    const orgId = req.tenantOrgId || req.user?.organization;
+
+    if (!razorpayOrderId) {
+      return res.status(400).json({ success: false, message: 'razorpayOrderId is required.' });
+    }
+
+    const tx = await recordFailedSaaSTransaction({
+      organizationId: orgId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      reason,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Failed payment attempt logged for audit.',
+      data: tx,
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+// @desc    Razorpay Webhook Handler for Reliable Asynchronous Subscription Updates
+// @route   POST /api/saas/webhook/razorpay
+// @access  Public (Authenticated strictly by HMAC SHA256 x-razorpay-signature header)
+exports.razorpayWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-razorpay-signature'];
+    const rawBody = req.rawBody || JSON.stringify(req.body);
+
+    const isAuthentic = verifyRazorpayWebhookSignature(rawBody, signature);
+    if (!isAuthentic) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid Razorpay webhook signature.',
+      });
+    }
+
+    const event = req.body?.event;
+    const webhookEventId = req.headers['x-razorpay-event-id'] || req.body?.payload?.payment?.entity?.id || '';
+    const paymentEntity = req.body?.payload?.payment?.entity;
+    const orderEntity = req.body?.payload?.order?.entity;
+
+    if (event === 'payment.captured' || event === 'order.paid') {
+      const orderId = paymentEntity?.order_id || orderEntity?.id;
+      const paymentId = paymentEntity?.id || `wh_pay_${Date.now()}`;
+      if (orderId) {
+        const tx = await SaaSTransaction.findOne({ razorpayOrderId: orderId });
+        if (tx) {
+          await verifyAndActivateSaaSSubscription({
+            organizationId: tx.organization,
+            razorpayOrderId: orderId,
+            razorpayPaymentId: paymentId,
+            razorpaySignature: '',
+            verifiedViaWebhook: true,
+            webhookEventId: String(webhookEventId),
+          });
+        }
+      }
+    } else if (event === 'payment.failed') {
+      const orderId = paymentEntity?.order_id;
+      const paymentId = paymentEntity?.id || '';
+      const reason = paymentEntity?.error_description || paymentEntity?.error_reason || 'Webhook: payment failed';
+      if (orderId) {
+        await recordFailedSaaSTransaction({
+          razorpayOrderId: orderId,
+          razorpayPaymentId: paymentId,
+          reason,
+          verifiedViaWebhook: true,
+          webhookEventId: String(webhookEventId),
+        });
+      }
+    }
+
+    return res.status(200).json({ received: true, event });
+  } catch (err) {
+    console.error('[Razorpay Webhook Error]:', err.message);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// @desc    Get Gym Owner's Private Organization Details, Subscription, Transactions & Quotas
 // @route   GET /api/saas/my-organization
 // @access  Private (Gym Owner, Company Admin)
 exports.getMyOrganization = async (req, res, next) => {
   try {
     const orgId = req.tenantOrgId || req.user.organization;
-    const org = await Organization.findById(orgId).populate('subscription owner');
+    const org = await Organization.findById(orgId)
+      .populate('owner')
+      .populate({
+        path: 'subscription',
+        populate: { path: 'plan' },
+      });
 
     if (!org) {
       return res.status(404).json({
@@ -250,11 +355,23 @@ exports.getMyOrganization = async (req, res, next) => {
       });
     }
 
-    // Live counts for tenant quota tracking
-    const [branchCount, trainerCount, memberCount] = await Promise.all([
+    // Auto-expire immediately if period end passed
+    const sub = org.subscription;
+    const now = new Date();
+    if (org.type === 'SaaS-Partner' && sub && sub.status === 'Active' && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= now) {
+      sub.status = 'Expired';
+      await sub.save();
+      org.status = 'Expired';
+      org.subscriptionStatus = 'EXPIRED';
+      await org.save();
+    }
+
+    // Live counts + isolated SaaS transactions
+    const [branchCount, trainerCount, memberCount, transactions] = await Promise.all([
       Club.countDocuments({ organization: org._id }),
       Trainer.countDocuments({ organization: org._id }),
       User.countDocuments({ organization: org._id, role: 'Gym Member' }),
+      SaaSTransaction.find({ organization: org._id }).sort({ createdAt: -1 }),
     ]);
 
     res.status(200).json({
@@ -262,6 +379,7 @@ exports.getMyOrganization = async (req, res, next) => {
       data: {
         organization: org,
         subscription: org.subscription,
+        transactions,
         quotas: {
           branches: { current: branchCount, max: org.branchesLimit },
           trainers: { current: trainerCount, max: org.trainersLimit },
@@ -269,6 +387,19 @@ exports.getMyOrganization = async (req, res, next) => {
         },
       },
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Get Gym Owner's SaaS Subscription Transactions Ledger
+// @route   GET /api/saas/my-transactions
+// @access  Private (Gym Owner, Company Admin)
+exports.getMyTransactions = async (req, res, next) => {
+  try {
+    const orgId = req.tenantOrgId || req.user.organization;
+    const transactions = await SaaSTransaction.find({ organization: orgId }).sort({ createdAt: -1 });
+    res.status(200).json({ success: true, count: transactions.length, data: transactions });
   } catch (err) {
     next(err);
   }
@@ -428,8 +559,9 @@ exports.createTenantBranch = async (req, res, next) => {
       data: branchObj,
     });
   } catch (err) {
-    res.status(400).json({
+    res.status(err.statusCode || 400).json({
       success: false,
+      code: err.code,
       message: err.message,
     });
   }
@@ -791,7 +923,7 @@ exports.createTenantTrainer = async (req, res, next) => {
 
     res.status(201).json({ success: true, message: 'Coach added successfully.', data: trainer });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(err.statusCode || 400).json({ success: false, code: err.code, message: err.message });
   }
 };
 
@@ -1065,63 +1197,30 @@ exports.getInvoiceByNumber = async (req, res, next) => {
   }
 };
 
-// @desc    Upgrade or Change SaaS Subscription Plan
+// @desc    Upgrade, Downgrade or Renew SaaS Subscription Plan
 // @route   POST /api/saas/upgrade-subscription
 // @access  Private (Gym Owner, Company Admin)
 exports.upgradeSaaSSubscription = async (req, res, next) => {
   try {
     const orgId = req.tenantOrgId || req.user.organization;
-    const { planCode, billingCycle } = req.body;
+    const { planCode, billingCycle = 'monthly', actionType, idempotencyKey } = req.body;
     if (!planCode) {
       return res.status(400).json({ success: false, message: 'Target plan code is required.' });
     }
-    const plan = await SaaSSubscriptionPlan.findOne({ code: planCode.toLowerCase(), isActive: true });
-    if (!plan) {
-      return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
-    }
 
-    const org = await Organization.findById(orgId).populate('owner');
-    if (!org) return res.status(404).json({ success: false, message: 'Organization not found.' });
-
-    const cycle = billingCycle || 'monthly';
-    const invoice = await invoiceService.createSaaSInvoice({
-      organization: org,
-      user: org.owner,
-      plan,
-      billingCycle: cycle,
-      startDate: new Date(),
-      endDate: new Date(Date.now() + (cycle === 'yearly' ? 365 : 30) * 86400000),
+    const orderData = await createSaaSOrder({
+      organizationId: orgId,
+      userId: req.user._id,
+      planCode,
+      billingCycle,
+      actionType: actionType || 'Upgrade',
+      idempotencyKey,
     });
-
-    let razorpayOrder = null;
-    try {
-      razorpayOrder = await razorpayInstance.orders.create({
-        amount: Math.round(invoice.pricing.totalPayable * 100),
-        currency: 'INR',
-        receipt: `saas_up_${org._id.toString().slice(-6)}_${Date.now().toString().slice(-6)}`,
-        notes: {
-          organizationId: org._id.toString(),
-          invoiceNumber: invoice.invoiceNumber,
-          planCode: plan.code,
-          billingCycle: cycle,
-        },
-      });
-    } catch (orderErr) {
-      razorpayOrder = {
-        id: `order_upgrade_${Date.now()}`,
-        amount: Math.round(invoice.pricing.totalPayable * 100),
-        currency: 'INR',
-      };
-    }
 
     res.status(200).json({
       success: true,
-      message: 'Upgrade invoice and payment order initialized.',
-      data: {
-        invoice,
-        plan,
-        razorpayOrder,
-      },
+      message: 'Subscription order and proforma invoice initialized.',
+      data: orderData,
     });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -2047,78 +2146,33 @@ exports.registerApprovedGymOwner = async (req, res, next) => {
   }
 };
 
-// @desc    Initiate SaaS Checkout & Generate Razorpay Order
+// @desc    Initiate SaaS Checkout & Generate Server-Authoritative Razorpay Order
 // @route   POST /api/saas/initiate-checkout
 // @access  Private (Gym Owner)
 exports.initiateSaaSCheckout = async (req, res, next) => {
   try {
-    const { planCode, billingCycle = 'monthly' } = req.body;
+    const { planCode, billingCycle = 'monthly', idempotencyKey } = req.body;
     const orgId = req.user.organization || req.tenantOrgId;
 
     if (!orgId) {
       return res.status(400).json({ success: false, message: 'Tenant organization not found in session.' });
     }
 
-    const org = await Organization.findById(orgId);
-    if (!org) {
-      return res.status(404).json({ success: false, message: 'Organization record not found.' });
-    }
-
-    const plan = await SaaSSubscriptionPlan.findOne({ code: (planCode || 'starter').toLowerCase(), isActive: true });
-    if (!plan) {
-      return res.status(404).json({ success: false, message: `Plan '${planCode}' not found or inactive.` });
-    }
-
-    const now = new Date();
-    const periodDays = billingCycle === 'yearly' ? 365 : 30;
-    const currentPeriodEnd = new Date(now.getTime() + periodDays * 86400000);
-
-    // Create proforma Invoice
-    const invoice = await invoiceService.createSaaSInvoice({
-      organization: org,
-      user: req.user,
-      plan,
+    const orderData = await createSaaSOrder({
+      organizationId: orgId,
+      userId: req.user._id,
+      planCode: planCode || 'starter',
       billingCycle,
-      startDate: now,
-      endDate: currentPeriodEnd,
+      actionType: 'Activation',
+      idempotencyKey,
     });
-
-    // Create Razorpay Order
-    let razorpayOrder = null;
-    try {
-      razorpayOrder = await razorpayInstance.orders.create({
-        amount: Math.round(invoice.pricing.totalPayable * 100),
-        currency: 'INR',
-        receipt: `saas_${org._id.toString().slice(-8)}_${Date.now().toString().slice(-6)}`,
-        notes: {
-          organizationId: org._id.toString(),
-          invoiceNumber: invoice.invoiceNumber,
-          planCode: plan.code,
-          billingCycle,
-        },
-      });
-    } catch (rzpErr) {
-      console.warn('[Razorpay Order Fallback]:', rzpErr.message);
-      razorpayOrder = {
-        id: `order_saas_${Date.now()}`,
-        amount: Math.round(invoice.pricing.totalPayable * 100),
-        currency: 'INR',
-      };
-    }
 
     res.status(200).json({
       success: true,
-      data: {
-        organization: org,
-        plan,
-        invoice,
-        billingCycle,
-        razorpayOrder,
-        key: process.env.RAZORPAY_KEY_ID || 'rzp_test_qnox_luxury_key',
-      },
+      data: orderData,
     });
   } catch (err) {
-    next(err);
+    res.status(400).json({ success: false, message: err.message });
   }
 };
 
@@ -2338,7 +2392,7 @@ exports.submitInitialGymBranch = async (req, res, next) => {
     }
 
     // Check branch quota limit
-    await enforceQuotaLimit(org, 'branch');
+    await enforceQuotaLimit(org._id, 'branch');
 
     // Resolve GPS coordinates
     const coords = resolveFacilityCoordinates(latitude, longitude, city, address);
@@ -3059,6 +3113,227 @@ exports.deleteTenantPlan = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Membership plan removed.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ==========================================
+// SUPER ADMIN SAAS SUBSCRIPTION MANAGEMENT MODULE
+// ==========================================
+
+// @desc    Get All Gym Owner Subscriptions, Revenue Metrics, Transactions & Branch Usage
+// @route   GET /api/saas/admin/subscriptions
+// @access  Private (Super Admin)
+exports.getAdminSaaSSubscriptions = async (req, res, next) => {
+  try {
+    const [partnerOrgs, transactions, subscriptions] = await Promise.all([
+      Organization.find({ type: 'SaaS-Partner' })
+        .populate('owner')
+        .populate({ path: 'subscription', populate: { path: 'plan' } })
+        .sort({ createdAt: -1 }),
+      SaaSTransaction.find()
+        .populate('organization', 'name slug ownerName ownerEmail')
+        .populate('plan', 'name code monthlyPrice maxBranches')
+        .sort({ createdAt: -1 })
+        .limit(100),
+      OrganizationSubscription.find().populate('organization plan').sort({ updatedAt: -1 }),
+    ]);
+
+    const now = new Date();
+    const tenantSummaries = await Promise.all(
+      partnerOrgs.map(async (org) => {
+        const sub = org.subscription;
+        if (sub && sub.status === 'Active' && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= now) {
+          sub.status = 'Expired';
+          await sub.save();
+          org.status = 'Expired';
+          org.subscriptionStatus = 'EXPIRED';
+          await org.save();
+        }
+        const [branchCount, trainerCount, memberCount] = await Promise.all([
+          Club.countDocuments({ organization: org._id }),
+          Trainer.countDocuments({ organization: org._id }),
+          User.countDocuments({ organization: org._id, role: 'Gym Member' }),
+        ]);
+
+        return {
+          _id: org._id,
+          name: org.name,
+          slug: org.slug,
+          city: org.city,
+          ownerName: org.ownerName || org.owner?.name || 'Owner',
+          ownerEmail: org.ownerEmail || org.contactEmail,
+          status: org.status,
+          subscriptionStatus: org.subscriptionStatus,
+          branchesLimit: org.branchesLimit,
+          trainersLimit: org.trainersLimit,
+          membersLimit: org.membersLimit,
+          branchUsage: {
+            current: branchCount,
+            max: org.branchesLimit,
+            unlimited: org.branchesLimit >= 999,
+          },
+          liveStats: {
+            branches: branchCount,
+            trainers: trainerCount,
+            members: memberCount,
+          },
+          subscription: sub
+            ? {
+                _id: sub._id,
+                planName: sub.planName,
+                planCode: sub.planCode || sub.plan?.code || 'starter',
+                billingCycle: sub.billingCycle,
+                amount: sub.amount,
+                status: sub.status,
+                currentPeriodStart: sub.currentPeriodStart,
+                currentPeriodEnd: sub.currentPeriodEnd,
+                razorpayPaymentId: sub.razorpayPaymentId,
+                renewalsCount: (sub.history || []).filter((h) => h.action === 'Renewal').length,
+                history: sub.history || [],
+              }
+            : null,
+        };
+      })
+    );
+
+    const paidTransactions = transactions.filter((t) => t.status === 'PAID');
+    const totalRevenue = paidTransactions.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const activeCount = tenantSummaries.filter((t) => t.subscriptionStatus === 'ACTIVE' && t.status === 'Active').length;
+    const expiredCount = tenantSummaries.filter((t) => t.subscriptionStatus === 'EXPIRED' || t.status === 'Expired').length;
+    const pendingCount = tenantSummaries.filter((t) => ['PENDING_PAYMENT', 'PAYMENT_FAILED'].includes(t.subscriptionStatus)).length;
+    const suspendedCount = tenantSummaries.filter((t) => t.status === 'Suspended' || t.subscriptionStatus === 'SUSPENDED').length;
+    const totalRenewals = paidTransactions.filter((t) => t.actionType === 'Renewal').length;
+
+    const mrr = tenantSummaries
+      .filter((t) => t.subscriptionStatus === 'ACTIVE' && t.status === 'Active')
+      .reduce((sum, t) => {
+        const c = t.subscription?.planCode || 'starter';
+        return sum + (c === 'enterprise' ? 24999 : c === 'professional' ? 11999 : 4999);
+      }, 0);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        subscriptions: tenantSummaries,
+        transactions,
+        subscriptionRecords: subscriptions,
+        metrics: {
+          totalTenants: tenantSummaries.length,
+          activeSubscriptions: activeCount,
+          expiredSubscriptions: expiredCount,
+          pendingSubscriptions: pendingCount,
+          suspendedSubscriptions: suspendedCount,
+          totalRenewals,
+          totalRevenue,
+          mrr,
+          arr: mrr * 12,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Super Admin Suspend or Reactivate SaaS Subscription with Audit Log
+// @route   PUT /api/saas/admin/subscriptions/:orgId/status
+// @access  Private (Super Admin)
+exports.updateAdminSubscriptionStatus = async (req, res, next) => {
+  try {
+    const { orgId } = req.params;
+    const { action, reason = '' } = req.body; // 'SUSPEND' | 'REACTIVATE'
+
+    const org = await Organization.findById(orgId).populate('subscription');
+    if (!org) {
+      return res.status(404).json({ success: false, message: 'Tenant organization not found.' });
+    }
+
+    const previousState = { status: org.status, subscriptionStatus: org.subscriptionStatus };
+
+    if (action === 'SUSPEND') {
+      org.status = 'Suspended';
+      org.subscriptionStatus = 'SUSPENDED';
+      await org.save();
+
+      if (org.subscription) {
+        const sub = await OrganizationSubscription.findById(org.subscription._id || org.subscription);
+        if (sub) {
+          sub.status = 'Suspended';
+          sub.suspendedAt = new Date();
+          sub.suspensionReason = reason || 'Suspended by Super Admin';
+          sub.history.push({
+            action: 'Suspension',
+            planName: sub.planName,
+            amount: 0,
+            billingCycle: sub.billingCycle,
+            date: new Date(),
+            performedBy: req.user.name || 'Super Admin',
+            notes: reason || 'Suspended by Super Admin',
+          });
+          await sub.save();
+        }
+      }
+    } else if (action === 'REACTIVATE') {
+      const sub = org.subscription ? await OrganizationSubscription.findById(org.subscription._id || org.subscription) : null;
+      if (!sub || (sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= new Date())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot reactivate: no active unexpired subscription period exists. Owner must complete renewal payment.',
+        });
+      }
+      org.status = 'Active';
+      org.subscriptionStatus = 'ACTIVE';
+      await org.save();
+
+      sub.status = 'Active';
+      sub.suspendedAt = undefined;
+      sub.suspensionReason = '';
+      sub.history.push({
+        action: 'Activation',
+        planName: sub.planName,
+        amount: 0,
+        billingCycle: sub.billingCycle,
+        date: new Date(),
+        performedBy: req.user.name || 'Super Admin',
+        notes: reason || 'Reactivated by Super Admin',
+      });
+      await sub.save();
+    } else {
+      return res.status(400).json({ success: false, message: "Invalid action. Use 'SUSPEND' or 'REACTIVATE'." });
+    }
+
+    await AuditLog.create({
+      adminId: req.user._id,
+      adminName: req.user.name || 'Super Admin',
+      action: action === 'SUSPEND' ? 'SAAS_SUBSCRIPTION_SUSPENDED' : 'SAAS_SUBSCRIPTION_REACTIVATED',
+      details: `${action} SaaS subscription for "${org.name}". Reason: ${reason || 'Admin action'}.`,
+      previousValue: previousState,
+      newValue: { status: org.status, subscriptionStatus: org.subscriptionStatus },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `SaaS subscription for ${org.name} ${action === 'SUSPEND' ? 'suspended' : 'reactivated'}.`,
+      data: org,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Trigger SaaS Subscription Expiry & Renewal Reminder Sweep
+// @route   POST /api/saas/admin/run-expiry-check
+// @access  Private (Super Admin)
+exports.triggerSaaSExpirySweep = async (req, res, next) => {
+  try {
+    const summary = await checkAndProcessSaaSSubscriptions(true);
+    res.status(200).json({
+      success: true,
+      message: 'SaaS subscription expiry & reminder sweep completed.',
+      data: summary,
     });
   } catch (err) {
     next(err);

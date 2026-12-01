@@ -4,6 +4,7 @@ import { Building2, Lock, ArrowRight, ShieldAlert, CreditCard, LogOut, RefreshCw
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 import { loginUser, fetchMyOrganization, verifySaaSPayment } from '../services/api';
+import APP_CONFIG from '../config/appConfig';
 
 export default function GymOwnerRoute({ children }) {
   const { currentUser, setCurrentUser, logout, loading, isGymOwner, isAdmin } = useAuth();
@@ -33,9 +34,17 @@ export default function GymOwnerRoute({ children }) {
 
             const status = data.organization.status;
             const subStatus = data.organization.subscriptionStatus;
-            // Unlock Dashboard Access immediately after SaaS Subscription Payment (Step 3 -> Step 4)
-            const hasActiveSubscription = subStatus === 'ACTIVE' || status === 'Active';
-            if (hasActiveSubscription && stage !== 'PAYMENT_PENDING') {
+            const subObjStatus = data.subscription?.status;
+
+            // Mandatory Paid Subscription Gate:
+            // - Never paid (PAYMENT_PENDING / PAYMENT_FAILED) -> blocked from Dashboard (must complete checkout in /onboard)
+            // - Active -> full Dashboard unlocked
+            // - Expired -> Dashboard opens strictly locked to Billing & Renewal tab (Section 7)
+            const hasPaidBefore = Boolean(data.subscription);
+            const isExpired = subStatus === 'EXPIRED' || subObjStatus === 'Expired' || status === 'Expired';
+            const isActiveSub = (subStatus === 'ACTIVE' || status === 'Active') && stage !== 'PAYMENT_PENDING';
+
+            if (isActiveSub || (hasPaidBefore && isExpired)) {
               setSubscriptionValid(true);
             } else {
               setSubscriptionValid(false);
@@ -122,7 +131,7 @@ export default function GymOwnerRoute({ children }) {
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <button
-              onClick={() => navigate('/gym-owner/onboard')}
+              onClick={() => navigate('/onboard')}
               className="flex-1 py-3.5 rounded-xl bg-[#c5a880] hover:bg-white text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#c5a880]/15 transition-all"
             >
               <span>CONTINUE ONBOARDING WIZARD</span>
@@ -240,16 +249,26 @@ export default function GymOwnerRoute({ children }) {
           </button>
         </form>
 
-        <div className="pt-4 border-t border-white/10 text-center space-y-1">
+        <div className="pt-4 border-t border-white/10 text-center space-y-2">
           <p className="text-[11px] text-neutral-400 font-mono">
-            Not registered yet?
+            Not registered as a QNOX Partner yet?
           </p>
           <Link
-            to="/gym-owner/register"
+            to="/register"
             className="text-xs text-[#c5a880] hover:underline font-bold inline-block"
           >
             Apply for Gym Owner & Partner Registration &rarr;
           </Link>
+          <div className="pt-2">
+            <a
+              href={APP_CONFIG.VISITOR_APP_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[10px] font-mono text-neutral-500 hover:text-neutral-300 uppercase tracking-widest transition-colors"
+            >
+              Visit QNOX Official Public Site &nearr;
+            </a>
+          </div>
         </div>
       </div>
     </div>

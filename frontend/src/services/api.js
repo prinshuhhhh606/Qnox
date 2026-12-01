@@ -2927,5 +2927,111 @@ export const suspendAdminBranch = async (clubId, payload) => {
   return data;
 };
 
+export const recordFailedSaaSPayment = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/payment-failed`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to record payment failure');
+  return data;
+};
+
+export const fetchMySaaSTransactions = async () => {
+  const res = await fetch(`${API_BASE}/saas/my-transactions`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS transactions');
+  return data.data;
+};
+
+export const fetchAdminSaaSSubscriptions = async (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  const res = await fetch(`${API_BASE}/saas/admin/subscriptions${query ? `?${query}` : ''}`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS subscriptions');
+  return data.data;
+};
+
+export const updateAdminSaaSSubscriptionStatus = async (orgId, payload) => {
+  const res = await fetch(`${API_BASE}/saas/admin/subscriptions/${orgId}/status`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to update subscription status');
+  return data;
+};
+
+export const triggerAdminSaaSExpirySweep = async () => {
+  const res = await fetch(`${API_BASE}/saas/admin/run-expiry-check`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to run expiry check');
+  return data.data;
+};
+
+/* ================= WEBSITE CUSTOMIZATION & TENANT PLANS ================= */
+export const customizeBranchWebsite = async (branchId, payload) => {
+  const res = await fetch(`${API_BASE}/saas/branches/${branchId}/customize`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to update visitor website');
+  return data;
+};
+
+export const fetchMyTenantPlans = async () => {
+  const res = await fetch(`${API_BASE}/saas/my-plans`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch tenant membership plans');
+  return data.data;
+};
+
+export const createTenantPlan = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/plans`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to create membership plan');
+  return data.data;
+};
+
+export const updateTenantPlan = async (id, payload) => {
+  const res = await fetch(`${API_BASE}/saas/plans/${id}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to update membership plan');
+  return data.data;
+};
+
+export const deleteTenantPlan = async (id) => {
+  const res = await fetch(`${API_BASE}/saas/plans/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to delete membership plan');
+  return data;
+};
+
+
+
 
 

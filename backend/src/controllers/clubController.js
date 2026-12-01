@@ -388,13 +388,32 @@ exports.getGymPublicProfile = async (req, res, next) => {
       // 1. Super Admin Approval Check
       isApproved = club.verificationStatus === 'APPROVED' || club.verificationStatus === 'ACTIVE';
 
-      // 2. Super Admin SaaS Platform Subscription Check
+      // 2. Super Admin SaaS Platform Subscription & Expiry Check
       if (club.organization) {
         const org = club.organization;
         const sub = org.subscription;
-        const orgSubActive = org.subscriptionStatus === 'ACTIVE' || org.status === 'Active';
-        const subDocActive = sub ? sub.status === 'Active' : false;
-        isSubscribed = orgSubActive || subDocActive;
+        const now = new Date();
+
+        // Auto-expire lazily if subscription period has lapsed (preserves all gym & member data)
+        if (sub && sub.status === 'Active' && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= now) {
+          sub.status = 'Expired';
+          sub.history.push({
+            action: 'Auto-Expired',
+            planName: sub.planName,
+            note: 'Subscription validity period expired. Paid features and public storefront paused.',
+          });
+          await sub.save();
+          org.subscriptionStatus = 'EXPIRED';
+          org.status = 'Expired';
+          await org.save();
+        }
+
+        const isPeriodValid = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) > now : false;
+        const subDocActive = Boolean(sub && sub.status === 'Active' && isPeriodValid);
+        const orgNotSuspendedOrExpired = org.subscriptionStatus !== 'SUSPENDED' && org.subscriptionStatus !== 'EXPIRED' && org.status !== 'Suspended' && org.status !== 'Expired';
+        isSubscribed = org.type === 'SaaS-Partner'
+          ? (subDocActive && orgNotSuspendedOrExpired)
+          : ((org.subscriptionStatus === 'ACTIVE' || org.status === 'Active' || subDocActive) && orgNotSuspendedOrExpired);
       } else {
         // Without organization binding, subscription cannot be verified
         isSubscribed = false;
@@ -405,7 +424,9 @@ exports.getGymPublicProfile = async (req, res, next) => {
       } else if (!isApproved) {
         gatingReason = 'Awaiting Super Admin Facility Verification & Pre-Approval.';
       } else if (!isSubscribed) {
-        gatingReason = 'Awaiting Active SaaS Platform Subscription from Super Admin.';
+        gatingReason = club.organization?.subscriptionStatus === 'EXPIRED'
+          ? 'Partner Gym SaaS subscription expired. Public check-ins and checkout are paused until renewed.'
+          : 'Awaiting Active SaaS Platform Subscription.';
       } else if (!isPublished) {
         gatingReason = 'Awaiting required website details completion and final publication check.';
       }

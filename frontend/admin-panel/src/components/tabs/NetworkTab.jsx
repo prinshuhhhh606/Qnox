@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   Globe, Shield, CheckCircle, XCircle, Clock, DollarSign,
-  QrCode, RefreshCw, Building, Award, AlertTriangle, ArrowRight, UserCheck
+  QrCode, RefreshCw, Building, Award, AlertTriangle, ArrowRight, UserCheck,
+  CreditCard, Zap
 } from 'lucide-react';
 import {
   fetchMultiGymAnalytics,
@@ -11,6 +12,9 @@ import {
   disbursePartnerSettlement,
   verifyMemberCheckIn,
   fetchClubs,
+  fetchAdminSaaSSubscriptions,
+  updateAdminSaaSSubscriptionStatus,
+  triggerAdminSaaSExpirySweep,
 } from '../../services/api';
 
 export default function NetworkTab({ onShowToast }) {
@@ -32,17 +36,21 @@ export default function NetworkTab({ onShowToast }) {
   // Review & Disburse processing states
   const [processingAppId, setProcessingAppId] = useState(null);
   const [processingSettlementId, setProcessingSettlementId] = useState(null);
+  const [saasOverview, setSaasOverview] = useState({ subscriptions: [], transactions: [], metrics: {} });
+  const [processingSubOrgId, setProcessingSubOrgId] = useState(null);
+  const [runningExpirySweep, setRunningExpirySweep] = useState(false);
 
   const loadData = async () => {
     setLoadingAnalytics(true);
     setLoadingApps(true);
     setLoadingSettlements(true);
     try {
-      const [analyticsData, appsData, settlementsData, clubsData] = await Promise.allSettled([
+      const [analyticsData, appsData, settlementsData, clubsData, saasSubData] = await Promise.allSettled([
         fetchMultiGymAnalytics(),
         fetchPartnershipApplications(),
         fetchPartnerSettlements(),
         fetchClubs(),
+        fetchAdminSaaSSubscriptions(),
       ]);
 
       if (analyticsData.status === 'fulfilled' && analyticsData.value) {
@@ -53,6 +61,9 @@ export default function NetworkTab({ onShowToast }) {
       }
       if (settlementsData.status === 'fulfilled' && settlementsData.value) {
         setSettlements(settlementsData.value);
+      }
+      if (saasSubData.status === 'fulfilled' && saasSubData.value) {
+        setSaasOverview(saasSubData.value);
       }
       if (clubsData.status === 'fulfilled' && clubsData.value) {
         const list = Array.isArray(clubsData.value) ? clubsData.value : clubsData.value.data || [];
@@ -147,6 +158,43 @@ export default function NetworkTab({ onShowToast }) {
     }
   };
 
+  const handleToggleSaaSSubscription = async (orgId, action) => {
+    const reason = window.prompt(
+      action === 'SUSPEND'
+        ? 'Enter reason for suspending this SaaS subscription:'
+        : 'Enter reason for reactivating this SaaS subscription:'
+    );
+    if (reason === null) return;
+    setProcessingSubOrgId(orgId);
+    try {
+      const res = await updateAdminSaaSSubscriptionStatus(orgId, { action, reason: reason.trim() });
+      if (onShowToast) onShowToast({ type: 'success', message: res.message });
+      loadData();
+    } catch (err) {
+      if (onShowToast) onShowToast({ type: 'error', message: err.message });
+    } finally {
+      setProcessingSubOrgId(null);
+    }
+  };
+
+  const handleRunExpiryCheck = async () => {
+    setRunningExpirySweep(true);
+    try {
+      const summary = await triggerAdminSaaSExpirySweep();
+      if (onShowToast) {
+        onShowToast({
+          type: 'success',
+          message: `Expiry sweep: ${summary?.markedExpired ?? 0} expired, ${summary?.remindersSent || 0} reminders sent.`,
+        });
+      }
+      loadData();
+    } catch (err) {
+      if (onShowToast) onShowToast({ type: 'error', message: err.message });
+    } finally {
+      setRunningExpirySweep(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -218,6 +266,108 @@ export default function NetworkTab({ onShowToast }) {
           <div className="text-[11px] font-mono text-neutral-500">
             ₹{analytics?.settlements?.disbursedPayouts?.toLocaleString('en-IN') || 0} disbursed to date
           </div>
+        </div>
+      </div>
+
+      {/* SaaS Subscriptions & Revenue Ledger */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <span className="text-[10px] tracking-[0.2em] uppercase text-[#c5a880] font-semibold block">
+              QNOX SAAS SUBSCRIPTION MANAGEMENT
+            </span>
+            <h3 className="font-serif text-xl text-white">Partner SaaS Subscriptions & Payment Transactions</h3>
+          </div>
+          <button
+            onClick={handleRunExpiryCheck}
+            disabled={runningExpirySweep}
+            className="px-3 py-1.5 bg-amber-950/50 border border-amber-500/40 text-amber-300 hover:bg-amber-900/60 text-[10px] font-mono uppercase tracking-wider flex items-center space-x-1.5 disabled:opacity-50"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>{runningExpirySweep ? 'SWEEPING...' : 'RUN EXPIRY CHECK'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+          <div className="p-3 bg-[#0e0e0e] border border-white/10">
+            <span className="text-[9px] text-neutral-400 uppercase block">Total SaaS Revenue</span>
+            <span className="text-lg font-serif text-emerald-400">₹{(saasOverview?.metrics?.totalRevenue || 0).toLocaleString('en-IN')}</span>
+          </div>
+          <div className="p-3 bg-[#0e0e0e] border border-white/10">
+            <span className="text-[9px] text-neutral-400 uppercase block">Active / Expired</span>
+            <span className="text-lg font-serif text-white">{saasOverview?.metrics?.activeSubscriptions || 0} / {saasOverview?.metrics?.expiredSubscriptions || 0}</span>
+          </div>
+          <div className="p-3 bg-[#0e0e0e] border border-white/10">
+            <span className="text-[9px] text-neutral-400 uppercase block">Pending / Failed</span>
+            <span className="text-lg font-serif text-amber-400">{saasOverview?.metrics?.pendingSubscriptions || 0}</span>
+          </div>
+          <div className="p-3 bg-[#0e0e0e] border border-white/10">
+            <span className="text-[9px] text-neutral-400 uppercase block">Renewals</span>
+            <span className="text-lg font-serif text-sky-400">{saasOverview?.metrics?.totalRenewals || 0}</span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto border border-white/10 bg-[#0c0c0c]">
+          <table className="w-full text-left text-xs font-mono">
+            <thead className="text-[9px] uppercase tracking-wider text-[#c5a880] bg-[#141414] border-b border-white/10">
+              <tr>
+                <th className="p-3">Gym & Owner</th>
+                <th className="p-3">Plan</th>
+                <th className="p-3 text-center">Branches</th>
+                <th className="p-3">Expiry</th>
+                <th className="p-3 text-center">Status</th>
+                <th className="p-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-neutral-300">
+              {(saasOverview?.subscriptions || []).map((item) => {
+                const isSus = item.status === 'Suspended' || item.subscriptionStatus === 'SUSPENDED';
+                return (
+                  <tr key={item._id} className="hover:bg-white/[0.02]">
+                    <td className="p-3">
+                      <div className="font-bold text-white">{item.name}</div>
+                      <div className="text-[10px] text-neutral-500">{item.ownerEmail}</div>
+                    </td>
+                    <td className="p-3 uppercase text-[#c5a880]">
+                      {item.subscription?.planName || 'Unpaid'}
+                    </td>
+                    <td className="p-3 text-center">
+                      {item.branchUsage?.current || 0} / {item.branchUsage?.unlimited ? 'Unlimited' : item.branchUsage?.max || 1}
+                    </td>
+                    <td className="p-3 text-[11px] text-neutral-400">
+                      {item.subscription?.currentPeriodEnd ? new Date(item.subscription.currentPeriodEnd).toLocaleDateString('en-IN') : '—'}
+                    </td>
+                    <td className="p-3 text-center">
+                      <span className="px-2 py-0.5 text-[9px] font-bold uppercase border border-white/10">
+                        {item.subscriptionStatus || item.status}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      {isSus ? (
+                        <button
+                          onClick={() => handleToggleSaaSSubscription(item._id, 'REACTIVATE')}
+                          disabled={processingSubOrgId === item._id}
+                          className="px-2.5 py-1 bg-emerald-600 text-black text-[10px] font-bold uppercase"
+                        >
+                          REACTIVATE
+                        </button>
+                      ) : item.subscriptionStatus === 'ACTIVE' ? (
+                        <button
+                          onClick={() => handleToggleSaaSSubscription(item._id, 'SUSPEND')}
+                          disabled={processingSubOrgId === item._id}
+                          className="px-2.5 py-1 border border-rose-500/40 text-rose-400 text-[10px] font-bold uppercase"
+                        >
+                          SUSPEND
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-neutral-500">Pending</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 

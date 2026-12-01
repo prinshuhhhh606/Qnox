@@ -92,3 +92,84 @@ exports.verifyTenant = async (req, res, next) => {
     });
   }
 };
+
+/**
+ * Subscription Enforcement Middleware
+ * Blocks paid SaaS features when a Partner Gym Owner has no active/unexpired subscription.
+ * Keeps billing, invoices, and checkout routes accessible so expired owners can renew anytime.
+ */
+exports.requireActiveSubscription = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+    if (req.user.role === 'Super Admin') {
+      return next();
+    }
+
+    const orgId = req.tenantOrgId || req.user.organization;
+    if (!orgId) {
+      return res.status(403).json({
+        success: false,
+        code: 'NO_ORGANIZATION',
+        message: 'No gym organization found for your account.',
+      });
+    }
+
+    const org = await Organization.findById(orgId).populate('subscription');
+    if (!org) {
+      return res.status(404).json({ success: false, message: 'Organization record not found.' });
+    }
+
+    // Company-Owned QNOX sanctuaries operate outside SaaS partner billing
+    if (org.type !== 'SaaS-Partner') {
+      req.tenantOrg = org;
+      return next();
+    }
+
+    const sub = org.subscription;
+    const now = new Date();
+
+    // Auto-expire immediately if subscription end date has passed
+    if (sub && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) <= now && sub.status === 'Active') {
+      sub.status = 'Expired';
+      await sub.save();
+      org.subscriptionStatus = 'EXPIRED';
+      org.status = 'Expired';
+      await org.save();
+    }
+
+    const isSubActive =
+      org.status === 'Active' &&
+      org.subscriptionStatus === 'ACTIVE' &&
+      sub &&
+      sub.status === 'Active' &&
+      (!sub.currentPeriodEnd || new Date(sub.currentPeriodEnd) > now);
+
+    if (!isSubActive) {
+      return res.status(402).json({
+        success: false,
+        code: 'SUBSCRIPTION_REQUIRED',
+        subscriptionStatus: org.subscriptionStatus || 'PENDING_PAYMENT',
+        organizationStatus: org.status,
+        isExpired: org.subscriptionStatus === 'EXPIRED' || sub?.status === 'Expired',
+        message:
+          org.subscriptionStatus === 'EXPIRED' || sub?.status === 'Expired'
+            ? 'Your QNOX SaaS subscription has expired. All gym data is preserved — please renew in Billing to restore access.'
+            : org.status === 'Suspended'
+            ? 'Your QNOX SaaS subscription has been suspended. Please contact Super Admin concierge or renew.'
+            : 'Active paid SaaS subscription required. Please complete payment to unlock gym management.',
+      });
+    }
+
+    req.tenantOrg = org;
+    req.tenantSubscription = sub;
+    next();
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to verify active subscription.',
+      error: err.message,
+    });
+  }
+};

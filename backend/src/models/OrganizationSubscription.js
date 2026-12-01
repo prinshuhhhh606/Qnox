@@ -13,6 +13,12 @@ const OrganizationSubscriptionSchema = new mongoose.Schema(
       ref: 'SaaSSubscriptionPlan',
       required: true,
     },
+    planCode: {
+      type: String,
+      default: 'starter',
+      lowercase: true,
+      trim: true,
+    },
     planName: {
       type: String,
       required: true,
@@ -32,9 +38,20 @@ const OrganizationSubscriptionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Trial', 'Active', 'Past-Due', 'Suspended', 'Cancelled', 'Expired'],
+      enum: ['Pending', 'Active', 'Past-Due', 'Suspended', 'Cancelled', 'Expired'],
       default: 'Active',
       index: true,
+    },
+    lastReminderStage: {
+      type: String,
+      default: '',
+    },
+    suspendedAt: {
+      type: Date,
+    },
+    suspensionReason: {
+      type: String,
+      default: '',
     },
     currentPeriodStart: {
       type: Date,

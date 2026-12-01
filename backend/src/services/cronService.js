@@ -5,7 +5,11 @@ const SchedulerLock = require('../models/SchedulerLock');
 const {
   sendMembershipExpiryReminderEmail,
   sendMembershipRenewalSuccessEmail,
+  sendSaaSRenewalReminderEmail,
 } = require('./emailService');
+const Organization = require('../models/Organization');
+const OrganizationSubscription = require('../models/OrganizationSubscription');
+const AuditLog = require('../models/AuditLog');
 const { processScheduledFreezes } = require('./membershipFreezeService');
 
 const TIMEZONE = 'Asia/Kolkata';
@@ -419,6 +423,113 @@ const createRenewalNotifications = async ({ user, payment, planName, newEndDate,
 };
 
 /**
+ * SaaS Partner Subscription Expiry & Renewal Reminder Sweep
+ * - Sends 7-day, 3-day, and 1-day renewal reminders
+ * - Auto-transitions expired subscriptions to 'Expired' without deleting tenant gym data
+ */
+const checkAndProcessSaaSSubscriptions = async (force = false) => {
+  const summary = {
+    processed: 0,
+    markedExpired: 0,
+    remindersSent: 0,
+  };
+
+  try {
+    const subs = await OrganizationSubscription.find({
+      status: { $in: ['Active', 'Past-Due'] },
+      currentPeriodEnd: { $ne: null },
+    }).populate('organization');
+
+    summary.processed = subs.length;
+    const ownerBaseUrl = (process.env.OWNER_APP_URL || process.env.CLIENT_URL || 'http://localhost:3003').replace(/\/+$/, '');
+
+    for (const sub of subs) {
+      const org = sub.organization;
+      if (!org || org.type !== 'SaaS-Partner') continue;
+
+      const daysDiff = getDaysDifferenceKolkata(sub.currentPeriodEnd);
+      const formattedExpiry = new Date(sub.currentPeriodEnd).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+
+      let reminderStage = '';
+      if (daysDiff <= 0) {
+        reminderStage = 'EXPIRED';
+        if (sub.status !== 'Expired') {
+          sub.status = 'Expired';
+          org.status = 'Expired';
+          org.subscriptionStatus = 'EXPIRED';
+          await org.save();
+          summary.markedExpired++;
+
+          try {
+            await AuditLog.create({
+              adminId: org.owner,
+              adminName: 'QNOX System Scheduler',
+              action: 'SAAS_SUBSCRIPTION_AUTO_EXPIRED',
+              details: `SaaS subscription expired for ${org.name} (${sub.planName}). All branches and member records preserved; operational endpoints paused pending renewal.`,
+              newValue: { organizationId: org._id, subscriptionId: sub._id, status: 'Expired' },
+            });
+          } catch {}
+        }
+      } else if (daysDiff === 1) {
+        reminderStage = '1_DAY_BEFORE';
+      } else if (daysDiff <= 3) {
+        reminderStage = '3_DAYS_BEFORE';
+      } else if (daysDiff <= 7) {
+        reminderStage = '7_DAYS_BEFORE';
+      }
+
+      if (reminderStage && sub.lastReminderStage !== reminderStage) {
+        sub.lastReminderStage = reminderStage;
+        await sub.save();
+
+        if (org.owner) {
+          try {
+            await Notification.create({
+              recipient: org.owner,
+              recipientRole: 'Gym Owner',
+              title:
+                daysDiff <= 0
+                  ? 'SaaS Subscription Expired — Renew to Restore Access'
+                  : `SaaS Subscription Expiring in ${daysDiff} Day(s)`,
+              message:
+                daysDiff <= 0
+                  ? `Your ${sub.planName} Plan expired on ${formattedExpiry}. Your gym data is intact; visit Billing to renew.`
+                  : `Your ${sub.planName} Plan expires on ${formattedExpiry}. Renew early for uninterrupted operations.`,
+              type: daysDiff <= 0 ? 'SAAS_SUBSCRIPTION_EXPIRED' : 'SAAS_RENEWAL_REMINDER',
+              stage: reminderStage,
+              isRead: false,
+            });
+          } catch {}
+        }
+
+        if (org.ownerEmail || org.contactEmail) {
+          sendSaaSRenewalReminderEmail({
+            ownerEmail: org.ownerEmail || org.contactEmail,
+            ownerName: org.ownerName,
+            organizationName: org.name,
+            planName: sub.planName,
+            daysRemaining: daysDiff,
+            expiryDate: formattedExpiry,
+            renewUrl: `${ownerBaseUrl}/?tab=billing`,
+          }).catch(() => {});
+        }
+        summary.remindersSent++;
+      } else {
+        await sub.save();
+      }
+    }
+  } catch (err) {
+    console.warn('[SaaS Expiry Scheduler Warning]:', err.message);
+  }
+
+  return summary;
+};
+
+/**
  * Initialize Background Scheduler
  */
 const initScheduler = () => {
@@ -430,6 +541,7 @@ const initScheduler = () => {
     async () => {
       console.log(`[QNOX CRON TRIGGERED] ${new Date().toISOString()}`);
       await checkAndProcessMembershipExpiries();
+      await checkAndProcessSaaSSubscriptions();
       await processScheduledFreezes();
     },
     {
@@ -444,6 +556,9 @@ const initScheduler = () => {
     checkAndProcessMembershipExpiries().catch((err) =>
       console.warn('[Startup Expiry Check Warning]:', err.message)
     );
+    checkAndProcessSaaSSubscriptions().catch((err) =>
+      console.warn('[Startup SaaS Expiry Check Warning]:', err.message)
+    );
     processScheduledFreezes().catch((err) =>
       console.warn('[Startup Freeze Processor Warning]:', err.message)
     );
@@ -452,6 +567,7 @@ const initScheduler = () => {
 
 module.exports = {
   checkAndProcessMembershipExpiries,
+  checkAndProcessSaaSSubscriptions,
   createRenewalNotifications,
   initScheduler,
   getKolkataDateString,

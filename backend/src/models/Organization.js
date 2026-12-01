@@ -37,7 +37,7 @@ const OrganizationSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Active', 'Pending-Approval', 'Pending-Payment', 'Payment-Failed', 'Suspended', 'Cancelled'],
+      enum: ['Active', 'Pending-Approval', 'Pending-Payment', 'Payment-Failed', 'Expired', 'Suspended', 'Cancelled'],
       default: 'Active',
     },
     // Multi-Stage Onboarding Matrix Lifecycle
@@ -59,7 +59,7 @@ const OrganizationSchema = new mongoose.Schema(
     },
     subscriptionStatus: {
       type: String,
-      enum: ['PENDING_PAYMENT', 'ACTIVE', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED'],
+      enum: ['PENDING_PAYMENT', 'ACTIVE', 'PAYMENT_FAILED', 'EXPIRED', 'SUSPENDED', 'CANCELLED'],
       default: 'ACTIVE',
     },
     businessType: {

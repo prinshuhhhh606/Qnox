@@ -11,6 +11,7 @@ import {
   fetchSaaSPlans,
   initiateSaaSCheckout,
   verifySaaSPayment,
+  recordFailedSaaSPayment,
   submitInitialGymBranch,
   fetchOnboardingStatus
 } from '../services/api';
@@ -246,55 +247,49 @@ export default function GymOwnerOnboardPage() {
     setPaymentError('');
 
     try {
+      const idempotencyKey = `onboard_${selectedPlanCode}_${billingCycle}_${Date.now()}`;
       const checkoutData = await initiateSaaSCheckout({
         planCode: selectedPlanCode,
         billingCycle,
+        idempotencyKey,
       });
 
-      const { organization, invoice, razorpayOrder, key } = checkoutData;
+      const { organization, razorpayOrder, key } = checkoutData;
 
-      // Check if Razorpay script is loaded
       if (typeof window.Razorpay !== 'function') {
-        const verifyRes = await verifySaaSPayment({
-          organizationId: organization._id,
-          planCode: selectedPlanCode,
-          billingCycle,
-          razorpayOrderId: razorpayOrder?.id || `ORDER_${Date.now()}`,
-          razorpayPaymentId: `PAY_MOCK_${Date.now()}`,
-          razorpaySignature: 'mock_saas_signature',
-          adminBypass: true,
-        });
-
-        setProvisionedOrg(verifyRes.data?.organization || organization);
-        // Stage 4: Unlocked branch setup!
-        setCurrentStep('add-branch');
-        return;
+        throw new Error('Razorpay payment gateway failed to load. Please refresh the page or check your network connection.');
       }
 
-      // Initialize Razorpay
+      // Initialize authentic Razorpay Checkout (Signature verified strictly on backend)
       const options = {
-        key: key || 'rzp_test_qnox_luxury_key',
+        key,
         amount: razorpayOrder.amount,
-        currency: 'INR',
+        currency: razorpayOrder.currency || 'INR',
         name: 'QNOX LUXURY SAAS',
         description: `Subscription: ${selectedPlanCode.toUpperCase()} (${billingCycle.toUpperCase()})`,
         order_id: razorpayOrder.id,
         handler: async (response) => {
           try {
             const verifyRes = await verifySaaSPayment({
-              organizationId: organization._id,
-              planCode: selectedPlanCode,
-              billingCycle,
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
             });
 
             setProvisionedOrg(verifyRes.data?.organization || organization);
+            // Stage 4: Dashboard & branch setup unlocked only after server cryptographic verification
             setCurrentStep('add-branch');
           } catch (verErr) {
             setPaymentError(verErr.message || 'Payment signature verification failed.');
           }
+        },
+        modal: {
+          ondismiss: async () => {
+            await recordFailedSaaSPayment({
+              razorpayOrderId: razorpayOrder.id,
+              reason: 'Payment checkout closed before completion.',
+            }).catch(() => {});
+          },
         },
         prefill: {
           name: applicationData?.ownerName || currentUser?.name,
@@ -307,8 +302,14 @@ export default function GymOwnerOnboardPage() {
       };
 
       const rzp = new window.Razorpay(options);
-      rzp.on('payment.failed', (resp) => {
-        setPaymentError(`Payment failed: ${resp.error.description || 'Transaction declined'}`);
+      rzp.on('payment.failed', async (resp) => {
+        const desc = resp?.error?.description || 'Transaction declined by bank/gateway';
+        await recordFailedSaaSPayment({
+          razorpayOrderId: razorpayOrder.id,
+          razorpayPaymentId: resp?.error?.metadata?.payment_id || '',
+          reason: desc,
+        }).catch(() => {});
+        setPaymentError(`Payment failed: ${desc}`);
       });
       rzp.open();
     } catch (err) {
@@ -665,9 +666,19 @@ export default function GymOwnerOnboardPage() {
                     </div>
 
                     <div className="space-y-1.5 border-t border-white/10 pt-3 text-[11px] text-neutral-300">
-                      <div>&bull; Max Branches: <span className="text-white font-semibold">{p.maxBranches || (p.code === 'starter' ? 1 : p.code === 'professional' ? 3 : 'Unlimited')}</span></div>
-                      <div>&bull; Max Trainers: <span className="text-white font-semibold">{p.maxTrainers || (p.code === 'starter' ? 5 : p.code === 'professional' ? 15 : 'Unlimited')}</span></div>
-                      <div>&bull; Max Members: <span className="text-white font-semibold">{p.maxMembers || (p.code === 'starter' ? 100 : p.code === 'professional' ? 500 : 'Unlimited')}</span></div>
+                      {(Array.isArray(p.featuresList) && p.featuresList.length > 0
+                        ? p.featuresList
+                        : [
+                            `Max Branches: ${p.maxBranches >= 999 ? 'Unlimited' : p.maxBranches || 1}`,
+                            'Gym Owner Dashboard & Attendance',
+                            'Public Visitor Website',
+                          ]
+                      ).map((feat, idx) => (
+                        <div key={idx} className="flex items-start gap-1.5">
+                          <Check className="w-3.5 h-3.5 text-[#c5a880] shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 );
