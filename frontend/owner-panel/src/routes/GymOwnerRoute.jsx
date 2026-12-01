@@ -16,15 +16,15 @@ export default function GymOwnerRoute({ children }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Organization subscription & onboarding stage validation state
-  const [checkingOrg, setCheckingOrg] = useState(false);
+  // Organization subscription & onboarding stage validation state (fail-closed until verified)
+  const [orgChecked, setOrgChecked] = useState(false);
   const [tenantOrg, setTenantOrg] = useState(null);
-  const [onboardingStage, setOnboardingStage] = useState('ACTIVE_COMPLETED');
-  const [subscriptionValid, setSubscriptionValid] = useState(true);
+  const [onboardingStage, setOnboardingStage] = useState('PAYMENT_PENDING');
+  const [subscriptionValid, setSubscriptionValid] = useState(false);
 
   useEffect(() => {
     if (currentUser && isGymOwner && !isAdmin) {
-      setCheckingOrg(true);
+      setOrgChecked(false);
       fetchMyOrganization()
         .then((data) => {
           if (data && data.organization) {
@@ -49,18 +49,23 @@ export default function GymOwnerRoute({ children }) {
             } else {
               setSubscriptionValid(false);
             }
+          } else {
+            setSubscriptionValid(false);
           }
         })
         .catch((err) => {
           console.warn('[GymOwnerRoute] Org check:', err.message);
+          setSubscriptionValid(false);
         })
         .finally(() => {
-          setCheckingOrg(false);
+          setOrgChecked(true);
         });
+    } else {
+      setOrgChecked(true);
     }
   }, [currentUser, isGymOwner, isAdmin]);
 
-  if (loading || checkingOrg) {
+  if (loading || (currentUser && isGymOwner && !isAdmin && !orgChecked)) {
     return (
       <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center space-y-4 text-[#c5a880]">
         <div className="w-8 h-8 border-2 border-[#c5a880] border-t-transparent rounded-full animate-spin" />
