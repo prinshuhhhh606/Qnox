@@ -7,6 +7,16 @@ import {
 import { fetchNotificationUnreadCount } from '../services/api';
 import './Navbar.css';
 
+const getOwnerPortalRedirectUrl = () => {
+  const base = import.meta.env.VITE_OWNER_APP_URL
+    ? import.meta.env.VITE_OWNER_APP_URL.replace(/\/+$/, '')
+    : (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      ? 'http://localhost:3003'
+      : 'https://owner.qnox.com');
+  const token = typeof window !== 'undefined' ? localStorage.getItem('qnox_auth_token') : '';
+  return token ? `${base}/#sso_token=${encodeURIComponent(token)}` : base;
+};
+
 export default function Navbar({
   onOpenTourModal,
   currentUser,
@@ -300,7 +310,7 @@ export default function Navbar({
 
                 {isGymOwner && (
                   <a
-                    href="/gym-owner"
+                    href={getOwnerPortalRedirectUrl()}
                     className="px-3 py-1.5 bg-[#121212] border border-[#c5a880] text-[#c5a880] hover:bg-[#c5a880] hover:text-black transition-all text-[11px] font-mono uppercase tracking-wider flex items-center space-x-1.5 shadow-[0_0_15px_rgba(197,168,128,0.2)]"
                   >
                     <Shield className="w-3.5 h-3.5 text-[#c5a880] flex-shrink-0" />
@@ -324,7 +334,7 @@ export default function Navbar({
 
                 {/* User Name */}
                 <button
-                  onClick={isGymOwner ? () => { window.location.href = '/gym-owner'; } : (isAdmin ? onOpenAdmin : onOpenMemberPortal)}
+                  onClick={isGymOwner ? () => { window.location.href = getOwnerPortalRedirectUrl(); } : (isAdmin ? onOpenAdmin : onOpenMemberPortal)}
                   className="px-3.5 py-1.5 bg-transparent border border-white/20 hover:border-white text-white text-[11px] font-mono font-medium tracking-wider uppercase flex items-center space-x-1.5 transition-colors whitespace-nowrap"
                 >
                   <User className="w-3.5 h-3.5 text-[#c5a880]" />
@@ -603,7 +613,9 @@ export default function Navbar({
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  if (isAdmin) onOpenAdmin();
+                  if (isGymOwner) {
+                    window.location.href = getOwnerPortalRedirectUrl();
+                  } else if (isAdmin) onOpenAdmin();
                   else onOpenMemberPortal();
                 }}
                 className="w-full py-3 bg-[#c5a880] text-black text-center text-xs font-bold tracking-[0.2em] uppercase hover:bg-white transition-colors"

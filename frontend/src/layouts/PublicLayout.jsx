@@ -10,6 +10,19 @@ import GymOwnerRegisterModal from '../components/GymOwnerRegisterModal';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 
+const getOwnerPortalUrl = () => {
+  if (import.meta.env.VITE_OWNER_APP_URL) {
+    return import.meta.env.VITE_OWNER_APP_URL.replace(/\/+$/, '');
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    return 'http://localhost:3003';
+  }
+  return 'https://owner.qnox.com';
+};
+
 export default function PublicLayout() {
   const { currentUser, setCurrentUser, logout } = useAuth();
   const { showToast } = useNotifications();
@@ -80,7 +93,9 @@ export default function PublicLayout() {
         onOpenMemberPortal={() => setIsMemberPortalOpen(true)}
         onOpenAdmin={handleOpenAdmin}
         onLogout={handleLogout}
-        onOpenGymOwnerRegister={() => navigate('/gym-owner/register')}
+        onOpenGymOwnerRegister={() => {
+          window.location.href = `${getOwnerPortalUrl()}/register`;
+        }}
       />
 
       <main className="flex-grow">
@@ -116,7 +131,9 @@ export default function PublicLayout() {
         isOpen={isAuthModalOpen}
         initialRole={authModalRole}
         onClose={() => setIsAuthModalOpen(false)}
-        onOpenGymOwnerRegister={() => navigate('/gym-owner/register')}
+        onOpenGymOwnerRegister={() => {
+          window.location.href = `${getOwnerPortalUrl()}/register`;
+        }}
         onAuthSuccess={(user) => {
           if (setCurrentUser) {
             setCurrentUser(user);
@@ -138,11 +155,15 @@ export default function PublicLayout() {
               message: `Welcome to Coach Command Center, ${user.name}.`,
             });
           } else if (['Gym Owner', 'Company Admin'].includes(user?.role)) {
-            navigate('/gym-owner/dashboard');
+            const token = localStorage.getItem('qnox_auth_token');
+            const targetUrl = token
+              ? `${getOwnerPortalUrl()}/#sso_token=${encodeURIComponent(token)}`
+              : getOwnerPortalUrl();
             showToast({
               type: 'success',
-              message: `Welcome to Gym Command Suite, ${user.name}.`,
+              message: `Welcome to Partner Command Suite, ${user.name}. Launching owner portal...`,
             });
+            window.location.href = targetUrl;
           } else {
             showToast({ type: 'success', message: `Welcome to QNOX, ${user?.name}.` });
           }

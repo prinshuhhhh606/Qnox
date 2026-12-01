@@ -10,15 +10,18 @@
     "dev:customer": "npm run dev --prefix customer-panel",
     "dev:admin": "npm run dev --prefix admin-panel",
     "dev:trainer": "npm run dev --prefix trainer-panel",
+    "dev:owner": "npm run dev --prefix owner-panel",
     "build:customer": "npm run build --prefix customer-panel",
     "build:admin": "npm run build --prefix admin-panel",
     "build:trainer": "npm run build --prefix trainer-panel",
-    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer"
+    "build:owner": "npm run build --prefix owner-panel",
+    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer && npm run build:owner"
   },
   "workspaces": [
     "customer-panel",
     "admin-panel",
-    "trainer-panel"
+    "trainer-panel",
+    "owner-panel"
   ],
   "dependencies": {
     "clsx": "^2.1.1",

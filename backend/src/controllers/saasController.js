@@ -1670,9 +1670,9 @@ exports.approveGymOwnerApplication = async (req, res, next) => {
     application.reviewedAt = new Date();
     await application.save();
 
-    // Construct invitation link
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
-    const invitationUrl = `${clientUrl}/gym-owner/onboard?token=${rawToken}`;
+    // Construct invitation link targeting standalone Partner Gym Owner Portal (owner.qnox.com / port 3003)
+    const ownerAppUrl = (process.env.OWNER_APP_URL || process.env.CLIENT_URL || 'http://localhost:3003').replace(/\/+$/, '');
+    const invitationUrl = `${ownerAppUrl}/onboard?token=${rawToken}`;
 
     // Send Approval Email
     try {

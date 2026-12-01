@@ -10,11 +10,13 @@
     "customer": "npm run dev --prefix frontend/customer-panel",
     "admin": "npm run dev --prefix frontend/admin-panel",
     "trainer": "npm run dev --prefix frontend/trainer-panel",
+    "owner": "npm run dev --prefix frontend/owner-panel",
     "build:frontend": "npm run build --prefix frontend",
     "build:customer": "npm run build --prefix frontend/customer-panel",
     "build:admin": "npm run build --prefix frontend/admin-panel",
     "build:trainer": "npm run build --prefix frontend/trainer-panel",
-    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer",
+    "build:owner": "npm run build --prefix frontend/owner-panel",
+    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer && npm run build:owner",
     "test:backend": "npm test --prefix backend"
   },
   "keywords": [
