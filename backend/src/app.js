@@ -99,7 +99,34 @@ if (process.env.NODE_ENV !== 'test') {
 // Rate Limiter
 app.use('/api', apiLimiter);
 
-// Health check & System info
+// API Index & Health check
+app.get('/api', (req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'ONLINE',
+    service: 'QNOX GYM Luxury Sanctuary Core API',
+    version: '2.0.0',
+    database: getDBStatus(),
+    endpoints: {
+      health: '/api/health',
+      auth: '/api/auth',
+      saas: '/api/saas',
+      clubs: '/api/clubs',
+      membershipPlans: '/api/membership-plans',
+      memberships: '/api/memberships',
+      payments: '/api/payments',
+      bookings: '/api/bookings',
+      trainers: '/api/trainers',
+      schedule: '/api/schedule',
+      inquiries: '/api/inquiries',
+      newsletter: '/api/newsletter',
+      admin: '/api/admin',
+      allAccess: '/api/all-access',
+      upload: '/api/upload',
+    },
+  });
+});
+
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ONLINE',
