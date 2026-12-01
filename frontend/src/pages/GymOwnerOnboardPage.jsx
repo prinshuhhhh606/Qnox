@@ -81,6 +81,8 @@ export default function GymOwnerOnboardPage() {
   const [onboardingTracking, setOnboardingTracking] = useState(null);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
 
+  const requestedStep = searchParams.get('step');
+
   useEffect(() => {
     // If token is in query, verify invitation link
     if (token) {
@@ -88,15 +90,18 @@ export default function GymOwnerOnboardPage() {
       return;
     }
 
-    // Otherwise, check if user is already authenticated
-    const storedToken = localStorage.getItem('token') || localStorage.getItem('qnox_token');
+    // Otherwise, check if user is already authenticated (support qnox_auth_token used by api.js)
+    const storedToken =
+      localStorage.getItem('qnox_auth_token') ||
+      localStorage.getItem('token') ||
+      localStorage.getItem('qnox_token');
     if (storedToken) {
       checkExistingOnboardingStatus();
     } else {
       setLoadingVerify(false);
       setVerifyError('No invitation token found in URL. If you already have an account, please sign in.');
     }
-  }, [token]);
+  }, [token, requestedStep]);
 
   const verifyToken = async () => {
     setLoadingVerify(true);
@@ -132,7 +137,19 @@ export default function GymOwnerOnboardPage() {
       setProvisionedOrg(statusData.organization);
 
       const stage = statusData.onboardingStage || statusData.organization?.onboardingStage;
-      if (stage === 'PAYMENT_PENDING') {
+      const subStatus = statusData.organization?.subscriptionStatus;
+      const orgStatus = statusData.organization?.status;
+      const needsSubscriptionPayment =
+        stage === 'PAYMENT_PENDING' ||
+        subStatus === 'PENDING_PAYMENT' ||
+        subStatus === 'PAYMENT_FAILED' ||
+        orgStatus === 'Pending-Payment' ||
+        requestedStep === 'select-plan';
+
+      if (needsSubscriptionPayment && subStatus !== 'ACTIVE') {
+        setCurrentStep('select-plan');
+        loadPlans();
+      } else if (stage === 'PAYMENT_PENDING') {
         setCurrentStep('select-plan');
         loadPlans();
       } else if (stage === 'SUBSCRIPTION_ACTIVE' && !statusData.latestClub) {
@@ -225,8 +242,13 @@ export default function GymOwnerOnboardPage() {
 
       const { user, organization, token: jwtToken } = res.data;
       if (jwtToken) {
+        localStorage.setItem('qnox_auth_token', jwtToken);
         localStorage.setItem('qnox_token', jwtToken);
         localStorage.setItem('token', jwtToken);
+      }
+      if (user) {
+        localStorage.setItem('qnox_user_data', JSON.stringify(user));
+        localStorage.setItem('qnox_user', JSON.stringify(user));
       }
 
       if (setCurrentUser) {
@@ -235,6 +257,7 @@ export default function GymOwnerOnboardPage() {
 
       setProvisionedOrg(organization);
       setCurrentStep('select-plan');
+      loadPlans();
     } catch (err) {
       setRegError(err.message || 'Failed to complete registration.');
     } finally {

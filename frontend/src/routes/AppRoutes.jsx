@@ -108,6 +108,7 @@ export default function AppRoutes() {
       </Route>
 
       {/* Public Onboarding with Pre-Approval Invitation Token */}
+      <Route path="/onboard" element={<GymOwnerOnboardPage />} />
       <Route path="/gym-owner/register" element={<GymOwnerRegisterPage />} />
       <Route path="/gym-owner/onboard" element={<GymOwnerOnboardPage />} />
 

@@ -73,10 +73,22 @@ export default function GymOwnerRoute({ children }) {
 
   // If authenticated as Gym Owner but has NOT completed all onboarding stages, render stage gate modal
   if (currentUser && isGymOwner && !isAdmin && !subscriptionValid && tenantOrg) {
-    const isPaymentPending = onboardingStage === 'PAYMENT_PENDING';
+    const isPaymentPending =
+      onboardingStage === 'PAYMENT_PENDING' ||
+      tenantOrg.subscriptionStatus === 'PENDING_PAYMENT' ||
+      tenantOrg.subscriptionStatus === 'PAYMENT_FAILED' ||
+      tenantOrg.status === 'Pending-Payment';
     const isBranchSetupPending = onboardingStage === 'SUBSCRIPTION_ACTIVE';
     const isVerificationPending = onboardingStage === 'GYM_VERIFICATION' || onboardingStage === 'TERRITORY_REVIEW';
     const isRejected = onboardingStage === 'GYM_REJECTED';
+
+    const handleContinueOnboarding = () => {
+      const basePath =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/gym-owner')
+          ? '/gym-owner/onboard'
+          : '/onboard';
+      navigate(isPaymentPending ? `${basePath}?step=select-plan` : basePath);
+    };
 
     return (
       <div className="min-h-screen bg-[#080808] text-[#f5f5f5] flex items-center justify-center p-4">
@@ -131,10 +143,10 @@ export default function GymOwnerRoute({ children }) {
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <button
-              onClick={() => navigate('/onboard')}
+              onClick={handleContinueOnboarding}
               className="flex-1 py-3.5 rounded-xl bg-[#c5a880] hover:bg-white text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#c5a880]/15 transition-all"
             >
-              <span>CONTINUE ONBOARDING WIZARD</span>
+              <span>{isPaymentPending ? 'SELECT SAAS PLAN & PAY' : 'CONTINUE ONBOARDING WIZARD'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
