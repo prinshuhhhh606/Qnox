@@ -42,4 +42,51 @@ export const getTenantSubdomain = () => {
   return null;
 };
 
+export const getOwnerPortalUrl = () => {
+  if (import.meta.env.VITE_OWNER_APP_URL) {
+    return import.meta.env.VITE_OWNER_APP_URL.replace(/\/+$/, '');
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    return 'http://localhost:3003';
+  }
+  return 'https://owner.qnox.com';
+};
+
+/**
+ * Safely navigates to standalone Owner Panel (port 3003 / owner.qnox.com) if reachable,
+ * otherwise gracefully falls back to embedded /gym-owner/* routes.
+ */
+export const navigateToOwnerPortal = async ({
+  targetPath = '/',
+  ssoToken = '',
+  fallbackNavigate = null,
+  fallbackPath = '/gym-owner',
+} = {}) => {
+  const base = getOwnerPortalUrl();
+  const hash = ssoToken ? `#sso_token=${encodeURIComponent(ssoToken)}` : '';
+  const fullUrl = `${base}${targetPath}${hash}`;
+
+  if (import.meta.env.VITE_OWNER_APP_URL) {
+    window.location.href = fullUrl;
+    return;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 500);
+    await fetch(base, { mode: 'no-cors', signal: controller.signal });
+    clearTimeout(timer);
+    window.location.href = fullUrl;
+  } catch {
+    if (typeof fallbackNavigate === 'function') {
+      fallbackNavigate(fallbackPath);
+    } else {
+      window.location.href = fallbackPath;
+    }
+  }
+};
+
 export default getTenantSubdomain;
