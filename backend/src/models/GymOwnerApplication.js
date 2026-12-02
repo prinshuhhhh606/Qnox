@@ -91,15 +91,7 @@ const GymOwnerApplicationSchema = new mongoose.Schema(
       default: 'QNOX Franchise Gym',
       index: true,
     },
-    // GPS Geolocation & Territory Protection Fields
-    latitude: {
-      type: Number,
-      default: null,
-    },
-    longitude: {
-      type: Number,
-      default: null,
-    },
+    // Territory Protection Fields
     hasTerritoryConflict: {
       type: Boolean,
       default: false,

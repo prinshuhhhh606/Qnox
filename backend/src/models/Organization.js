@@ -48,6 +48,7 @@ const OrganizationSchema = new mongoose.Schema(
         'ADMIN_REVIEW',
         'ADMIN_APPROVED',
         'PAYMENT_PENDING',
+        'SUBSCRIPTION_PAID',
         'SUBSCRIPTION_ACTIVE',
         'GYM_SUBMITTED',
         'GYM_VERIFICATION',

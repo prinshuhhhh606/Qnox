@@ -8,6 +8,11 @@ const OrganizationSubscriptionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
     plan: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'SaaSSubscriptionPlan',

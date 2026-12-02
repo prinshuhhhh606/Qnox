@@ -129,7 +129,7 @@ export default function TrainerRoute({ children }) {
 
         <div className="text-center pt-2">
           <a
-            href="http://localhost:3000/join-as-trainer"
+            href="/join-as-trainer"
             className="text-[11px] text-[#c5a880] hover:underline"
           >
             New Trainer? Submit Accreditation Application &rarr;

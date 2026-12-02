@@ -5,8 +5,14 @@ const getApiBase = () => {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
 
-  // 2. Development Mode on Localhost
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+  // 2. Development Mode on Localhost (including *.localhost gym subdomains)
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.localhost') ||
+      window.location.hostname.endsWith('.127.0.0.1'))
+  ) {
     return 'http://127.0.0.1:5000/api';
   }
 

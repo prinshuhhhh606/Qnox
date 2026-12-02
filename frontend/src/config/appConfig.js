@@ -1,11 +1,26 @@
 /**
  * Global Application Configuration
  */
+const resolveApiBaseUrl = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.localhost'))
+  ) {
+    return 'http://127.0.0.1:5000/api';
+  }
+  return 'https://qnox.onrender.com/api';
+};
+
 export const APP_CONFIG = {
   APP_NAME: 'QNOX GYM',
   TAGLINE: 'Elevating Human Performance & Architectural Solitude',
-  API_BASE_URL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-  VISITOR_APP_URL: (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'),
+  API_BASE_URL: resolveApiBaseUrl(),
+  VISITOR_APP_URL: typeof window !== 'undefined' ? window.location.origin : 'https://qnox.vercel.app',
   DEFAULT_CURRENCY: 'INR',
   DEFAULT_LOCALE: 'en-IN',
   STORAGE_KEYS: {

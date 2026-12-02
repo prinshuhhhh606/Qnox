@@ -83,7 +83,8 @@ export default function GymOwnerRoute({ children }) {
       tenantOrg.subscriptionStatus === 'PENDING_PAYMENT' ||
       tenantOrg.subscriptionStatus === 'PAYMENT_FAILED' ||
       tenantOrg.status === 'Pending-Payment';
-    const isBranchSetupPending = onboardingStage === 'SUBSCRIPTION_ACTIVE';
+    const isBranchSetupPending =
+      onboardingStage === 'SUBSCRIPTION_ACTIVE' || onboardingStage === 'SUBSCRIPTION_PAID';
     const isVerificationPending = onboardingStage === 'GYM_VERIFICATION' || onboardingStage === 'TERRITORY_REVIEW';
     const isRejected = onboardingStage === 'GYM_REJECTED';
 

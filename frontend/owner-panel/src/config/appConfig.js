@@ -3,23 +3,36 @@
  * Connects standalone Gym Owner Portal (e.g. owner.qnox.com)
  * to QNOX Multi-Tenant Backend & Public Visitor Domain.
  */
+const isLocalHost = () =>
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname.endsWith('.localhost'));
+
 const getVisitorAppUrl = () => {
   if (import.meta.env.VITE_VISITOR_APP_URL) {
     return import.meta.env.VITE_VISITOR_APP_URL.replace(/\/+$/, '');
   }
-  if (
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ) {
+  if (isLocalHost()) {
     return 'http://localhost:3000';
   }
   return 'https://qnox.vercel.app';
 };
 
+const getApiBaseUrl = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
+  if (isLocalHost()) {
+    return 'http://127.0.0.1:5000/api';
+  }
+  return 'https://qnox.onrender.com/api';
+};
+
 export const APP_CONFIG = {
   APP_NAME: 'QNOX PARTNER SUITE',
   TAGLINE: 'Multi-Tenant Partner Gym Command Center',
-  API_BASE_URL: import.meta.env.VITE_API_URL || 'http://127.0.0.1:5000/api',
+  API_BASE_URL: getApiBaseUrl(),
   VISITOR_APP_URL: getVisitorAppUrl(),
   DEFAULT_CURRENCY: 'INR',
   DEFAULT_LOCALE: 'en-IN',

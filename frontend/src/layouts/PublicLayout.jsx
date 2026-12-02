@@ -57,6 +57,7 @@ export default function PublicLayout() {
   const [authModalRole, setAuthModalRole] = useState('member');
   const [isMemberPortalOpen, setIsMemberPortalOpen] = useState(false);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState(null);
+  const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState(null);
   const [isGymOwnerRegisterOpen, setIsGymOwnerRegisterOpen] = useState(false);
 
   const handleOpenTourModal = (clubName = '', tierName = '') => {
@@ -174,6 +175,10 @@ export default function PublicLayout() {
             });
           } else {
             showToast({ type: 'success', message: `Welcome to QNOX, ${user?.name}.` });
+            if (pendingCheckoutPlan) {
+              setSelectedPlanForCheckout(pendingCheckoutPlan);
+              setPendingCheckoutPlan(null);
+            }
           }
         }}
         onShowToast={showToast}
@@ -193,14 +198,32 @@ export default function PublicLayout() {
       {selectedPlanForCheckout && (
         <PaymentCheckoutModal
           isOpen={Boolean(selectedPlanForCheckout)}
-          onClose={() => setSelectedPlanForCheckout(null)}
+          onClose={(keepPending = false) => {
+            if (keepPending === true) {
+              setPendingCheckoutPlan(selectedPlanForCheckout);
+            } else {
+              setPendingCheckoutPlan(null);
+            }
+            setSelectedPlanForCheckout(null);
+          }}
           plan={selectedPlanForCheckout}
           currentUser={currentUser}
           onOpenAuth={() => setIsAuthModalOpen(true)}
-          onSuccess={() => {
+          onOpenMemberPortal={() => setIsMemberPortalOpen(true)}
+          onSuccess={(verData) => {
+            if (setCurrentUser && currentUser) {
+              setCurrentUser({
+                ...currentUser,
+                membership: verData?.membership || currentUser.membership,
+                memberId: verData?.memberId || currentUser.memberId,
+                assignedBranch: verData?.payment?.branch || currentUser.assignedBranch,
+                assignedBranchName: verData?.payment?.branchName || currentUser.assignedBranchName,
+                homeClubName: verData?.payment?.branchName || currentUser.homeClubName,
+              });
+            }
             showToast({
               type: 'success',
-              message: 'Sanctuary residency activated successfully.',
+              message: 'Test membership payment successful! Membership activated.',
             });
           }}
           onShowToast={showToast}

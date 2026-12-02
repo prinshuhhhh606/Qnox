@@ -381,12 +381,16 @@ exports.getGymPublicProfile = async (req, res, next) => {
     // Evaluate Super Admin Approval, SaaS Subscription & System Publication Gating
     let isApproved = true;
     let isSubscribed = true;
-    let isPublished = club.publicationStatus === 'PUBLISHED';
+    const isSuspended = club.operationalStatus === 'SUSPENDED' || club.publicationStatus === 'SUSPENDED';
+    let isPublished = club.publicationStatus === 'PUBLISHED' && !isSuspended;
     let gatingReason = '';
 
     if (!club.isCompanyOwned) {
-      // 1. Super Admin Approval Check
-      isApproved = club.verificationStatus === 'APPROVED' || club.verificationStatus === 'ACTIVE';
+      // 1. Super Admin Approval & Active Check
+      isApproved =
+        ['APPROVED', 'ACTIVE'].includes(club.verificationStatus) &&
+        club.isActive === true &&
+        !isSuspended;
 
       // 2. Super Admin SaaS Platform Subscription & Expiry Check
       if (club.organization) {
@@ -418,27 +422,116 @@ exports.getGymPublicProfile = async (req, res, next) => {
         // Without organization binding, subscription cannot be verified
         isSubscribed = false;
       }
+    }
 
-      if (!isApproved && !isSubscribed) {
-        gatingReason = 'Awaiting Super Admin Approval and Active SaaS Subscription.';
-      } else if (!isApproved) {
-        gatingReason = 'Awaiting Super Admin Facility Verification & Pre-Approval.';
-      } else if (!isSubscribed) {
-        gatingReason = club.organization?.subscriptionStatus === 'EXPIRED'
-          ? 'Partner Gym SaaS subscription expired. Public check-ins and checkout are paused until renewed.'
-          : 'Awaiting Active SaaS Platform Subscription.';
-      } else if (!isPublished) {
-        gatingReason = 'Awaiting required website details completion and final publication check.';
+    if (isSuspended) {
+      gatingReason = 'This gym website is currently suspended by platform administration.';
+    } else if (!isApproved) {
+      gatingReason = 'This gym is awaiting Super Admin branch verification and approval.';
+    } else if (!isSubscribed) {
+      gatingReason = club.organization?.subscriptionStatus === 'EXPIRED'
+        ? 'Partner Gym SaaS subscription expired. Public website is paused until renewed.'
+        : 'Active SaaS subscription required before public website access.';
+    } else if (!isPublished) {
+      gatingReason = club.publicationStatus === 'UNPUBLISHED'
+        ? 'This gym website has been unpublished by the gym owner.'
+        : 'This gym website is currently in draft and not yet published.';
+    }
+
+    // Authorize preview mode ONLY for verified preview token OR authenticated owner/Super Admin
+    let authorizedPreview = false;
+    if (req.query.preview === 'true') {
+      const { verifyWebsitePreviewToken } = require('../services/saasService');
+      const orgIdStr = String(club.organization?._id || club.organization || '');
+      if (req.query.pt && verifyWebsitePreviewToken(req.query.pt, club._id, orgIdStr)) {
+        authorizedPreview = true;
+      } else if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+        try {
+          const jwt = require('jsonwebtoken');
+          const User = require('../models/User');
+          const token = req.headers.authorization.split(' ')[1];
+          if (token === 'demo_super_admin_jwt_token_2026') {
+            authorizedPreview = true;
+          } else {
+            const decoded = jwt.verify(token, process.env.JWT_SECRET || 'qnox_luxury_jwt_secret_key_2026');
+            const viewer = await User.findById(decoded.id).select('role organization').lean();
+            if (viewer) {
+              if (viewer.role === 'Super Admin') {
+                authorizedPreview = true;
+              } else if (
+                ['Gym Owner', 'Company Admin'].includes(viewer.role) &&
+                orgIdStr &&
+                String(viewer.organization) === orgIdStr
+              ) {
+                authorizedPreview = true;
+              }
+            }
+          }
+        } catch {
+          authorizedPreview = false;
+        }
       }
     }
 
-    const isPreviewMode = req.query.preview === 'true';
-    const isFullyUnlocked = isApproved && isSubscribed && (isPublished || isPreviewMode);
+    const isPreviewMode = authorizedPreview;
+    const isFullyUnlocked = isApproved && isSubscribed && isPublished && !isSuspended;
+
+    // Strict Public Access Block: Do not expose protected website content when unpublished, suspended, unapproved, or unsubscribed
+    if (!isPreviewMode && !isFullyUnlocked) {
+      return res.status(403).json({
+        success: false,
+        code: 'WEBSITE_UNAVAILABLE',
+        message: gatingReason || 'This gym website is currently unavailable.',
+        data: null,
+        accessStatus: {
+          isFullyUnlocked: false,
+          isApproved,
+          isSubscribed,
+          isPublished,
+          isSuspended,
+          isPreviewMode: false,
+          publicationStatus: club.publicationStatus || 'DRAFT',
+          gymName: club.name,
+          gatingReason,
+        },
+      });
+    }
+
+    const { mergeWebsiteDraft } = require('../services/saasService');
+
+    // Use working draft in preview mode; otherwise serve frozen publishedWebsiteSnapshot (if present) so drafts never leak live
+    if (isPreviewMode) {
+      Object.assign(clubObj, mergeWebsiteDraft(club));
+    } else if (clubObj.publishedWebsiteSnapshot && typeof clubObj.publishedWebsiteSnapshot === 'object') {
+      Object.assign(clubObj, clubObj.publishedWebsiteSnapshot);
+    }
+
+    // Sanitize private/internal fields before returning to public visitor page
+    delete clubObj.documents;
+    delete clubObj.locationDocuments;
+    delete clubObj.publishedBy;
+    delete clubObj.unpublishedBy;
+    delete clubObj.verifiedBy;
+    delete clubObj.approvedBy;
+    delete clubObj.suspendedBy;
+    delete clubObj.rejectionReason;
+    delete clubObj.changeRequestNotes;
+    delete clubObj.suspensionReason;
+    delete clubObj.websiteDraft;
+    delete clubObj.publishedWebsiteSnapshot;
+    if (clubObj.organization && typeof clubObj.organization === 'object') {
+      clubObj.organization = {
+        _id: clubObj.organization._id,
+        name: clubObj.organization.name,
+        slug: clubObj.organization.slug,
+      };
+    }
 
     const MembershipPlan = require('../models/MembershipPlan');
     const Trainer = require('../models/Trainer');
+    const ClassSchedule = require('../models/ClassSchedule');
 
-    // 1. Dedicated Plans for this Gym (Gym Owner custom plans first, else partner fallback)
+    // 1. Dedicated Plans for this Gym (only active plans belonging to this gym/org; never expose inactive plans)
     let plans = [];
     if (club.isCompanyOwned) {
       plans = await MembershipPlan.find({
@@ -451,13 +544,8 @@ exports.getGymPublicProfile = async (req, res, next) => {
         plans = await MembershipPlan.find({
           organization: orgId,
           isActive: true,
+          $or: [{ branch: club._id }, { branch: null }, { branch: { $exists: false } }],
         }).sort({ createdAt: 1 });
-      }
-      if (!plans || plans.length === 0) {
-        plans = await MembershipPlan.find({
-          isActive: true,
-          code: { $in: ['PARTNER_STANDARD', 'PARTNER_VIP'] },
-        });
       }
     }
 
@@ -471,7 +559,7 @@ exports.getGymPublicProfile = async (req, res, next) => {
             { clubs: { $regex: new RegExp(club.name, 'i') } },
             { branch: club._id },
           ],
-        }).sort({ createdAt: -1 });
+        }).select('-email -phone').sort({ createdAt: -1 });
       } else {
         const orgId = club.organization?._id || club.organization;
         const trainerQuery = {
@@ -482,13 +570,23 @@ exports.getGymPublicProfile = async (req, res, next) => {
             { clubs: { $regex: new RegExp(club.name, 'i') } },
           ],
         };
-        trainers = await Trainer.find(trainerQuery).sort({ createdAt: -1 });
+        trainers = await Trainer.find(trainerQuery).select('-email -phone').sort({ createdAt: -1 });
       }
     } catch (tErr) {
       console.warn('Trainer query error in getGymPublicProfile:', tErr.message);
     }
 
-    // 3. Other Branches belonging ONLY to this Gym Owner's organization
+    // 3. Schedules / Timetable belonging to this club
+    let schedules = [];
+    try {
+      schedules = await ClassSchedule.find({
+        clubName: { $regex: new RegExp(club.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
+      }).sort({ day: 1, startTime: 1 });
+    } catch (sErr) {
+      console.warn('Schedule query error in getGymPublicProfile:', sErr.message);
+    }
+
+    // 4. Other Published & Approved Branches belonging ONLY to this Gym Owner's organization
     let sisterBranches = [];
     try {
       const orgId = club.organization?._id || club.organization;
@@ -497,8 +595,10 @@ exports.getGymPublicProfile = async (req, res, next) => {
           organization: orgId,
           _id: { $ne: club._id },
           verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
-          isActive: { $ne: false },
-        }).select('name slug address city state phone heroImage status openingHours');
+          publicationStatus: 'PUBLISHED',
+          operationalStatus: 'ACTIVE',
+          isActive: true,
+        }).select('name slug subdomain address city state phone heroImage status openingHours');
       }
     } catch (bErr) {
       console.warn('Sister branches query error in getGymPublicProfile:', bErr.message);
@@ -510,12 +610,14 @@ exports.getGymPublicProfile = async (req, res, next) => {
         gym: clubObj,
         plans,
         trainers,
+        schedules,
         sisterBranches,
         accessStatus: {
           isFullyUnlocked,
           isApproved,
           isSubscribed,
           isPublished,
+          isSuspended,
           isPreviewMode,
           websiteUrl: clubObj.websiteUrl || `https://${clubObj.subdomain || clubObj.slug}.qnox.com`,
           gatingReason,

@@ -5,8 +5,14 @@ const getApiBase = () => {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
 
-  // 2. Development Mode on Localhost
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+  // 2. Development Mode on Localhost (including *.localhost gym subdomains)
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.localhost') ||
+      window.location.hostname.endsWith('.127.0.0.1'))
+  ) {
     return 'http://127.0.0.1:5000/api';
   }
 
@@ -199,107 +205,51 @@ export const logoutUser = () => {
 };
 
 /* ================= CLUBS ================= */
-export const fetchGymPublicProfile = async (identifier, preview = false) => {
-  const cleanId = (identifier || '').toLowerCase().trim();
-  const qs = preview ? '?preview=true' : '';
+export const fetchGymPublicProfile = async (identifier, preview = false, previewToken = '') => {
+  const params = new URLSearchParams();
+  if (preview) params.set('preview', 'true');
+  if (previewToken) params.set('pt', previewToken);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.localhost'));
   const endpoints = [
     `${API_BASE}/clubs/public/${encodeURIComponent(identifier)}${qs}`,
-    `/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
-    `http://localhost:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
-    `http://127.0.0.1:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+    ...(isLocalHost
+      ? [
+          `http://localhost:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+          `http://127.0.0.1:5000/api/clubs/public/${encodeURIComponent(identifier)}${qs}`,
+        ]
+      : []),
   ];
+
+  const token = typeof window !== 'undefined' ? getAuthToken() : null;
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
   for (const url of endpoints) {
     try {
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.data && json.data.gym) {
-          return json.data;
-        }
+      const res = await fetch(url, { headers });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data?.gym) {
+        return json.data;
+      }
+      if (res.status === 403 && json) {
+        return {
+          blocked: true,
+          status: 403,
+          code: json.code || 'WEBSITE_UNAVAILABLE',
+          message: json.message || 'This gym website is currently unavailable.',
+          accessStatus: json.accessStatus || null,
+        };
+      }
+      if (res.status === 404) {
+        return null;
       }
     } catch (e) {
       // Continue to next endpoint fallback
     }
-  }
-
-  // Resilient instant dossier fallback so visitors never hit a blank 404
-  if (cleanId.includes('fitness') || cleanId.includes('club')) {
-    return {
-      gym: {
-        _id: '6b0d2c74e8e4a6bdf286eb43',
-        name: 'Fitness Club',
-        slug: 'fitness-club-indore-3a6r',
-        location: '60 Feet road, Indore',
-        address: '60 Feet road, Indore, Madhya Pradesh',
-        city: 'Indore',
-        state: 'Madhya Pradesh',
-        phone: '8817170251',
-        email: 'prernagayakwad03@gmail.com',
-        status: 'OPEN',
-        tagline: 'Premier Luxury Fitness & Athletic Strength Sanctuary',
-        description: 'Experience ultra-modern biomechanical strength training, dynamic functional conditioning, and certified personal coaching in an elite, high-performance environment.',
-        heroImage: 'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=1600&q=80',
-        openingHours: { weekdays: '05:30 – 22:30', weekends: '07:00 – 20:00' },
-        isCompanyOwned: false,
-        verificationStatus: 'ACTIVE',
-        operationalStatus: 'ACTIVE',
-        publicationStatus: 'PUBLISHED',
-      },
-      plans: [
-        {
-          _id: '6b0d547c4f793f237af305fb',
-          name: 'PARTNER STANDARD RESIDENCY',
-          code: 'PARTNER_STANDARD',
-          subtitle: 'Dedicated Single Sanctuary Pass for Fitness Club',
-          description: 'Complete, full-floor athletic access exclusively to Fitness Club. Direct gym owner affiliation.',
-          pricing: { monthly: 1500, quarterly: 4000, halfYearly: 7000, yearly: 12000 },
-          benefits: [
-            'Unlimited daily access exclusively to Fitness Club Indore',
-            'Full cardio equipment, free weights & functional training floor',
-            'Digital QR Access Pass for express door turnstile check-in',
-            'Standard locker room and clean shower facilities',
-            '100% direct affiliation with local gym management',
-          ],
-          isPopular: true,
-        },
-        {
-          _id: '6b0d547c4f793f237af305fc',
-          name: 'PARTNER VIP + PERSONAL COACHING',
-          code: 'PARTNER_VIP',
-          subtitle: 'Dedicated Access + 1-on-1 Certified Personal Trainer',
-          description: 'High-impact private training and full facility access at Fitness Club.',
-          pricing: { monthly: 3500, quarterly: 9000, halfYearly: 16000, yearly: 28000 },
-          benefits: [
-            'Unlimited daily access exclusively to Fitness Club Indore',
-            '12 dedicated 1-on-1 Personal Training sessions per month',
-            'Customized progressive strength & fat-loss protocol',
-            'Bespoke sports nutrition & daily macro targets guide',
-            'Priority locker reservation & recovery assistance',
-          ],
-          isPopular: false,
-        },
-      ],
-      trainers: [
-        {
-          _id: 'tr_aryan_01',
-          name: 'Aryan',
-          role: 'Coach',
-          title: 'Master Performance Coach',
-          bio: 'Specializing in biomechanical strength development, progressive hypertrophy, and functional endurance coaching.',
-          specialties: 'Strength & Conditioning, Functional Hypertrophy',
-          certifications: 'CSCS, NASM-CPT',
-          experienceYears: 6,
-        },
-      ],
-      sisterBranches: [],
-      accessStatus: {
-        isFullyUnlocked: true,
-        isApproved: true,
-        isSubscribed: true,
-        gatingReason: '',
-      },
-    };
   }
 
   return null;
@@ -2936,6 +2886,46 @@ export const recordFailedSaaSPayment = async (payload) => {
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to record payment failure');
   return data;
+};
+
+export const createSaaSOrder = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/create-order`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to create subscription order');
+  return data.data;
+};
+
+export const fetchSaaSPaymentMode = async () => {
+  const res = await fetch(`${API_BASE}/saas/payment-mode`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to check payment mode');
+  return data.data;
+};
+
+export const processMockSaaSPayment = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/mock/complete`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to process mock payment');
+  return data;
+};
+
+export const fetchMySaaSSubscription = async () => {
+  const res = await fetch(`${API_BASE}/saas/my-subscription`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS subscription');
+  return data.data;
 };
 
 export const fetchMySaaSTransactions = async () => {

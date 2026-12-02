@@ -441,7 +441,9 @@ const checkAndProcessSaaSSubscriptions = async (force = false) => {
     }).populate('organization');
 
     summary.processed = subs.length;
-    const ownerBaseUrl = (process.env.OWNER_APP_URL || process.env.CLIENT_URL || 'http://localhost:3003').replace(/\/+$/, '');
+    const isDeployedEnv = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER) || Boolean(process.env.VERCEL);
+    const defaultAppUrl = isDeployedEnv ? 'https://qnox.vercel.app' : 'http://localhost:3000';
+    const ownerBaseUrl = (process.env.OWNER_APP_URL || process.env.CLIENT_URL || process.env.FRONTEND_URL || defaultAppUrl).replace(/\/+$/, '');
 
     for (const sub of subs) {
       const org = sub.organization;

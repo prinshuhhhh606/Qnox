@@ -231,7 +231,9 @@ exports.sendMembershipExpiryReminderEmail = async ({
     message = `Hello <strong>${user.name}</strong>, your <strong>${planName}</strong> membership expired 3 days ago on <strong>${formattedDate}</strong>. We invite you back to re-establish your residency today.`;
   }
 
-  const ctaUrl = process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}#membership` : 'http://localhost:5173#membership';
+  const isDeployedEnv = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER) || Boolean(process.env.VERCEL);
+  const frontendBase = (process.env.FRONTEND_URL || (isDeployedEnv ? 'https://qnox.vercel.app' : 'http://localhost:3000')).replace(/\/+$/, '');
+  const ctaUrl = `${frontendBase}#membership`;
 
   const content = `
     <p class="text">${message}</p>

@@ -88,9 +88,24 @@ const SaaSTransactionSchema = new mongoose.Schema(
       sparse: true,
       unique: true,
     },
+    paymentMethod: {
+      type: String,
+      enum: ['RAZORPAY', 'MOCK'],
+      default: 'RAZORPAY',
+      index: true,
+    },
+    isMockPayment: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    paymentGatewayLabel: {
+      type: String,
+      default: '',
+    },
     status: {
       type: String,
-      enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED'],
+      enum: ['PENDING', 'PAID', 'MOCK_SUCCESS', 'FAILED', 'CANCELLED', 'REFUNDED'],
       default: 'PENDING',
       index: true,
     },

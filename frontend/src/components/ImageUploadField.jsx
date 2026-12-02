@@ -15,6 +15,10 @@ export default function ImageUploadField({ label = 'IMAGE', value = '', onChange
       alert('Please select an image file (JPEG, PNG, WebP).');
       return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Image file size must be 5MB or smaller.');
+      return;
+    }
 
     setUploading(true);
     try {
@@ -44,6 +48,7 @@ export default function ImageUploadField({ label = 'IMAGE', value = '', onChange
   const handleFileInputChange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) handleFileProcess(file);
+    e.target.value = '';
   };
 
   const handleDrop = (e) => {

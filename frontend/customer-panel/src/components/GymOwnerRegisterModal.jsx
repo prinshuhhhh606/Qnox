@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   X, Building2, Check, ArrowRight, ShieldCheck, Sparkles,
   MapPin, Phone, Mail, User, Clock, CheckCircle2, AlertCircle,
-  Compass, Navigation, ShieldAlert
+  ShieldAlert
 } from 'lucide-react';
 import { applyGymOwner } from '../services/api';
 
@@ -21,12 +21,8 @@ export default function GymOwnerRegisterModal({ isOpen, onClose, onShowToast }) 
     expectedMembers: 100,
     businessDescription: '',
     partnershipType: 'QNOX Franchise Gym',
-    latitude: '',
-    longitude: '',
   });
 
-  const [detectingGps, setDetectingGps] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [applicationResult, setApplicationResult] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -36,33 +32,6 @@ export default function GymOwnerRegisterModal({ isOpen, onClose, onShowToast }) 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleDetectGps = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Geolocation not supported by this browser.');
-      return;
-    }
-    setDetectingGps(true);
-    setGpsStatus('Triangulating GPS coordinates...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Math.round(pos.coords.latitude * 10000) / 10000;
-        const lon = Math.round(pos.coords.longitude * 10000) / 10000;
-        setFormData((prev) => ({
-          ...prev,
-          latitude: lat,
-          longitude: lon,
-        }));
-        setDetectingGps(false);
-        setGpsStatus(`GPS Verified: ${lat}, ${lon} (Accuracy ±${Math.round(pos.coords.accuracy)}m)`);
-      },
-      (err) => {
-        setDetectingGps(false);
-        setGpsStatus(`GPS Notice: ${err.message}. System will resolve coordinates from city.`);
-      },
-      { timeout: 8000, enableHighAccuracy: true }
-    );
   };
 
   const handleSubmit = async (e) => {
@@ -88,8 +57,6 @@ export default function GymOwnerRegisterModal({ isOpen, onClose, onShowToast }) 
         expectedMembers: Math.max(1, Number(formData.expectedMembers) || 100),
         businessDescription: formData.businessDescription.trim(),
         partnershipType: formData.partnershipType,
-        latitude: formData.latitude ? Number(formData.latitude) : undefined,
-        longitude: formData.longitude ? Number(formData.longitude) : undefined,
       });
 
       setApplicationResult(res.data);
@@ -206,12 +173,6 @@ export default function GymOwnerRegisterModal({ isOpen, onClose, onShowToast }) 
                 <span className="text-neutral-400">APPLICANT:</span>
                 <span className="text-white">{applicationResult.ownerName}</span>
               </div>
-              {applicationResult.latitude && applicationResult.longitude && (
-                <div className="flex justify-between items-center text-xs border-b border-white/5 pb-2">
-                  <span className="text-neutral-400">GPS COORDINATES:</span>
-                  <span className="text-neutral-300">{applicationResult.latitude}, {applicationResult.longitude}</span>
-                </div>
-              )}
               <div className="flex justify-between items-center text-xs">
                 <span className="text-neutral-400">AUDIT STATUS:</span>
                 <span className={`px-2 py-0.5 text-[9px] font-bold uppercase rounded border ${
@@ -491,52 +452,6 @@ export default function GymOwnerRegisterModal({ isOpen, onClose, onShowToast }) 
                       className="w-full px-3 py-2 bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:border-[#c5a880] font-mono"
                     />
                   </div>
-                </div>
-
-                {/* Section 2b: GPS Geolocation & Geofencing Field */}
-                <div className="sm:col-span-2 pt-2 border-t border-white/5">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[10px] font-mono uppercase text-neutral-400 flex items-center space-x-1.5">
-                      <Compass className="w-3.5 h-3.5 text-[#c5a880]" />
-                      <span>GPS Coordinates & Geofencing (Optional / Auto-Audited)</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleDetectGps}
-                      disabled={detectingGps}
-                      className="text-[10px] font-mono text-[#c5a880] hover:text-white uppercase flex items-center space-x-1 cursor-pointer transition"
-                    >
-                      <Navigation className="w-3 h-3" />
-                      <span>{detectingGps ? 'DETECTING...' : 'DETECT MY GPS LOCATION'}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="number"
-                      step="any"
-                      name="latitude"
-                      placeholder="Latitude (e.g. 19.0760)"
-                      value={formData.latitude}
-                      onChange={handleInputChange}
-                      className="w-full px-3 py-2 bg-[#121212] border border-white/10 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-[#c5a880] font-mono"
-                    />
-                    <input
-                      type="number"
-                      step="any"
-                      name="longitude"
-                      placeholder="Longitude (e.g. 72.8777)"
-                      value={formData.longitude}
-                      onChange={handleInputChange}
-                      className="w-full px-3 py-2 bg-[#121212] border border-white/10 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-[#c5a880] font-mono"
-                    />
-                  </div>
-                  {gpsStatus && (
-                    <p className="text-[10px] font-mono text-[#c5a880] mt-1">{gpsStatus}</p>
-                  )}
-                  <p className="text-[9px] font-mono text-neutral-500 mt-1">
-                    * If left blank, the system automatically geocodes your city and facility address against QNOX company branches.
-                  </p>
                 </div>
 
                 <div className="sm:col-span-2">

@@ -13,6 +13,12 @@ router.get('/', (req, res) => {
   });
 });
 
-router.post('/', protect, authorize('Admin', 'Super Admin'), upload.single('image'), uploadSingleImage);
+router.post(
+  '/',
+  protect,
+  authorize('Admin', 'Super Admin', 'Gym Owner', 'Company Admin', 'Trainer', 'Gym Member'),
+  upload.single('image'),
+  uploadSingleImage
+);
 
 module.exports = router;

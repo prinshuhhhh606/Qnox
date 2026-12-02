@@ -3,19 +3,22 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   ShieldCheck, CheckCircle2, AlertTriangle, ArrowRight, Lock,
   Building2, Mail, Phone, MapPin, Sparkles, CreditCard, RefreshCw,
-  Award, Check, Clock, Compass, FileText, UploadCloud, Layers
+  Award, Check, Clock, FileText, UploadCloud, Layers
 } from 'lucide-react';
 import {
   verifyGymOwnerInvitation,
   registerApprovedGymOwner,
   fetchSaaSPlans,
+  createSaaSOrder,
   initiateSaaSCheckout,
   verifySaaSPayment,
   recordFailedSaaSPayment,
+  fetchSaaSPaymentMode,
   submitInitialGymBranch,
   fetchOnboardingStatus
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import QnoxMockCheckoutModal from '../components/QnoxMockCheckoutModal';
 import APP_CONFIG from '../config/appConfig';
 
 export default function GymOwnerOnboardPage() {
@@ -46,6 +49,8 @@ export default function GymOwnerOnboardPage() {
   const [provisionedOrg, setProvisionedOrg] = useState(null);
   const [initiatingPayment, setInitiatingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+  const [paymentModeInfo, setPaymentModeInfo] = useState({ paymentMode: 'razorpay', isMockEnabled: false, banner: '' });
+  const [mockCheckoutData, setMockCheckoutData] = useState(null);
 
   // Branch Setup Form State
   const [branchData, setBranchData] = useState({
@@ -60,8 +65,6 @@ export default function GymOwnerOnboardPage() {
     postalCode: '400050',
     phone: '',
     email: '',
-    latitude: '',
-    longitude: '',
     openingHoursWeekdays: '06:00 - 22:30',
     openingHoursWeekends: '07:30 - 20:00',
     pool: true,
@@ -75,7 +78,6 @@ export default function GymOwnerOnboardPage() {
   });
   const [submittingBranch, setSubmittingBranch] = useState(false);
   const [branchError, setBranchError] = useState('');
-  const [locatingGps, setLocatingGps] = useState(false);
 
   // Real-time tracking state
   const [onboardingTracking, setOnboardingTracking] = useState(null);
@@ -152,7 +154,7 @@ export default function GymOwnerOnboardPage() {
       } else if (stage === 'PAYMENT_PENDING') {
         setCurrentStep('select-plan');
         loadPlans();
-      } else if (stage === 'SUBSCRIPTION_ACTIVE' && !statusData.latestClub) {
+      } else if ((stage === 'SUBSCRIPTION_ACTIVE' || stage === 'SUBSCRIPTION_PAID') && !statusData.latestClub) {
         setCurrentStep('add-branch');
       } else if (stage === 'ACTIVE_COMPLETED' || statusData.latestClub?.verificationStatus === 'ACTIVE') {
         setCurrentStep('activated');
@@ -160,6 +162,7 @@ export default function GymOwnerOnboardPage() {
         // Pending verification, territory review, or rejected
         setCurrentStep('branch-tracking');
       }
+      fetchSaaSPaymentMode().then((m) => m && setPaymentModeInfo(m)).catch(() => {});
     } catch (err) {
       console.warn('Status fetch note:', err.message);
       if (token) {
@@ -305,11 +308,25 @@ export default function GymOwnerOnboardPage() {
 
     try {
       const idempotencyKey = `onboard_${selectedPlanCode}_${billingCycle}_${Date.now()}`;
-      const checkoutData = await initiateSaaSCheckout({
+      const checkoutData = await createSaaSOrder({
         planCode: selectedPlanCode,
         billingCycle,
+        actionType: 'Activation',
         idempotencyKey,
-      });
+      }).catch(() =>
+        initiateSaaSCheckout({
+          planCode: selectedPlanCode,
+          billingCycle,
+          idempotencyKey,
+        })
+      );
+
+      // Development-Only Mock Payment Gateway (strictly controlled by backend NODE_ENV=development & PAYMENT_MODE=mock)
+      if (checkoutData?.paymentMode === 'mock' && checkoutData?.isMockEnabled) {
+        setMockCheckoutData(checkoutData);
+        modalOpened = true;
+        return;
+      }
 
       const { organization, razorpayOrder, key, isLiveGatewayOrder } = checkoutData;
 
@@ -389,33 +406,6 @@ export default function GymOwnerOnboardPage() {
     }
   };
 
-  const handleDetectGPS = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
-    setLocatingGps(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setBranchData((prev) => ({
-          ...prev,
-          latitude: pos.coords.latitude.toFixed(6),
-          longitude: pos.coords.longitude.toFixed(6),
-        }));
-        setLocatingGps(false);
-      },
-      () => {
-        // Fallback coordinates
-        setBranchData((prev) => ({
-          ...prev,
-          latitude: '19.0596',
-          longitude: '72.8295',
-        }));
-        setLocatingGps(false);
-      }
-    );
-  };
-
   const handleSubmitBranch = async (e) => {
     e.preventDefault();
     setBranchError('');
@@ -439,8 +429,6 @@ export default function GymOwnerOnboardPage() {
         postalCode: branchData.postalCode.trim(),
         phone: branchData.phone.trim(),
         email: branchData.email.trim(),
-        latitude: branchData.latitude ? Number(branchData.latitude) : undefined,
-        longitude: branchData.longitude ? Number(branchData.longitude) : undefined,
         openingHours: {
           weekdays: branchData.openingHoursWeekdays,
           weekends: branchData.openingHoursWeekends,
@@ -764,15 +752,25 @@ export default function GymOwnerOnboardPage() {
               {initiatingPayment ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Securing Razorpay Gateway & Activating Subscription...</span>
+                  <span>Securing Checkout & Activating Subscription...</span>
                 </>
               ) : (
                 <>
                   <CreditCard className="w-4 h-4" />
-                  <span>Pay & Activate Subscription &rarr; Unlock Initial Branch Setup</span>
+                  <span>
+                    {paymentModeInfo?.isMockEnabled
+                      ? 'Pay & Activate Subscription (Dev Mock Checkout) → Unlock Initial Branch Setup'
+                      : 'Pay & Activate Subscription → Unlock Initial Branch Setup'}
+                  </span>
                 </>
               )}
             </button>
+
+            {paymentModeInfo?.isMockEnabled && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-[11px] font-mono text-amber-300 text-center">
+                DEVELOPMENT MODE – MOCK PAYMENT ACTIVE &bull; Simulated gateway enabled (No real money charged)
+              </div>
+            )}
           </div>
         )}
 
@@ -873,48 +871,12 @@ export default function GymOwnerOnboardPage() {
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs text-neutral-300 mb-1">Contact Phone</label>
                   <input
                     type="tel"
                     value={branchData.phone}
                     onChange={(e) => setBranchData({ ...branchData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#121212] border border-[#333] focus:border-[#c5a880] rounded-lg text-xs text-white focus:outline-none"
-                  />
-                </div>
-
-                {/* GPS Coordinates */}
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-xs text-neutral-300">GPS Latitude</label>
-                    <button
-                      type="button"
-                      onClick={handleDetectGPS}
-                      disabled={locatingGps}
-                      className="text-[10px] text-[#c5a880] hover:underline flex items-center gap-1"
-                    >
-                      <Compass className="w-3 h-3" />
-                      {locatingGps ? 'Locating...' : 'Detect GPS'}
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    step="any"
-                    value={branchData.latitude}
-                    onChange={(e) => setBranchData({ ...branchData, latitude: e.target.value })}
-                    placeholder="e.g. 19.0596"
-                    className="w-full px-3.5 py-2.5 bg-[#121212] border border-[#333] focus:border-[#c5a880] rounded-lg text-xs text-white focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-neutral-300 mb-1">GPS Longitude</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={branchData.longitude}
-                    onChange={(e) => setBranchData({ ...branchData, longitude: e.target.value })}
-                    placeholder="e.g. 72.8295"
                     className="w-full px-3.5 py-2.5 bg-[#121212] border border-[#333] focus:border-[#c5a880] rounded-lg text-xs text-white focus:outline-none"
                   />
                 </div>
@@ -1070,6 +1032,34 @@ export default function GymOwnerOnboardPage() {
           </div>
         )}
       </div>
+
+      {/* Development-Only QNOX Mock Payment Checkout Modal */}
+      {mockCheckoutData && (
+        <QnoxMockCheckoutModal
+          checkoutData={mockCheckoutData}
+          organizationName={applicationData?.gymName || provisionedOrg?.name || ''}
+          successCtaLabel="Unlock Initial Branch Setup"
+          onSuccess={(res) => {
+            setProvisionedOrg(res?.organization || provisionedOrg);
+            setMockCheckoutData(null);
+            setInitiatingPayment(false);
+            setCurrentStep('add-branch');
+          }}
+          onFailed={() => {
+            setPaymentError('Simulated payment failed in mock development gateway. Please retry.');
+          }}
+          onCancelled={() => {
+            setMockCheckoutData(null);
+            setInitiatingPayment(false);
+            setPaymentError('Payment cancelled. Select any subscription plan to continue.');
+          }}
+          onRetry={async () => {
+            setMockCheckoutData(null);
+            setInitiatingPayment(false);
+            await handleInitiatePayment();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const {
   getSaaSPlans,
+  getPaymentModeConfig,
+  processMockPaymentHandler,
   registerGymOwner,
   verifySaaSPayment,
   recordFailedSaaSPayment,
@@ -66,19 +68,24 @@ const {
 const { protect, authorize } = require('../middlewares/auth');
 const { verifyTenant, requireActiveSubscription } = require('../middlewares/tenant');
 
-// Public SaaS Plans, Onboarding & Webhook Routes
+// Public SaaS Plans, Payment Mode Config, Onboarding & Webhook Routes
 router.get('/plans', getSaaSPlans);
+router.get('/payment-mode', getPaymentModeConfig);
 router.post('/apply', applyGymOwner);
 router.get('/verify-invitation/:token', verifyInvitationToken);
 router.post('/register-approved', registerApprovedGymOwner);
 router.post('/register-owner', registerGymOwner); // Backward compatibility
 router.post('/webhook/razorpay', razorpayWebhook); // Authenticated by Razorpay HMAC signature
 
-// Payment Verification & Billing/Renewal Routes (Accessible even when Expired/Pending Payment)
+// Payment Verification, Mock Dev Gateway & Billing/Renewal Routes (Accessible even when Expired/Pending Payment)
+router.post('/create-order', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, initiateSaaSCheckout);
 router.post('/initiate-checkout', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, initiateSaaSCheckout);
+router.post('/mock/complete', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, processMockPaymentHandler);
+router.post('/mock/verify-payment', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, processMockPaymentHandler);
 router.post('/verify-payment', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, verifySaaSPayment);
 router.post('/payment-failed', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, recordFailedSaaSPayment);
 router.post('/upgrade-subscription', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, upgradeSaaSSubscription);
+router.get('/my-subscription', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyOrganization);
 router.get('/my-organization', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyOrganization);
 router.get('/my-invoices', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyInvoices);
 router.get('/my-transactions', protect, authorize('Gym Owner', 'Company Admin', 'Super Admin'), verifyTenant, getMyTransactions);

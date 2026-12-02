@@ -4,7 +4,7 @@ let inMemoryInquiries = [];
 
 exports.createInquiry = async (req, res, next) => {
   try {
-    const { fullName, email, phone, preferredClub, membershipTier, preferredTime, primaryGoal, notes } = req.body;
+    const { fullName, email, phone, preferredClub, clubId, organizationId, membershipTier, preferredTime, primaryGoal, notes } = req.body;
 
     if (!fullName || !email || !phone) {
       return res.status(400).json({
@@ -20,6 +20,8 @@ exports.createInquiry = async (req, res, next) => {
         email,
         phone,
         preferredClub: preferredClub || 'QNOX Mayfair Sanctuary',
+        club: clubId || undefined,
+        organization: organizationId || undefined,
         membershipTier: membershipTier || 'THE RESIDENT',
         preferredTime: preferredTime || 'Morning (08:00 - 12:00)',
         primaryGoal: primaryGoal || 'Performance & Luxury Longevity',

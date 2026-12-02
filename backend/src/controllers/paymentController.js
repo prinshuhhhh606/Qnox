@@ -1,7 +1,7 @@
 const Payment = require('../models/Payment');
 const User = require('../models/User');
 const MembershipPlan = require('../models/MembershipPlan');
-const { createRazorpayOrder, verifyRazorpaySignature } = require('../services/paymentService');
+const { createRazorpayOrder, verifyRazorpaySignature, isTestPaymentMode } = require('../services/paymentService');
 const { sendPaymentReceiptEmail } = require('../services/emailService');
 const { createRenewalNotifications } = require('../services/cronService');
 const invoiceService = require('../services/invoiceService');
@@ -112,6 +112,8 @@ exports.createOrder = async (req, res, next) => {
         invoiceNumber,
         key: process.env.RAZORPAY_KEY_ID || 'rzp_test_qnox_luxury_key',
         isSimulated: Boolean(order.isSimulated),
+        paymentMode: order.isSimulated ? 'mock' : 'razorpay',
+        branchName: targetClub?.name || '',
       },
     });
   } catch (error) {
@@ -204,16 +206,20 @@ exports.verifyPayment = async (req, res, next) => {
     }
 
     // 6. Cryptographic Signature Verification
-    const isOrderSimulated = Boolean(payment.isSimulated || isSimulated || orderId.startsWith('order_sim_'));
-    const isPlaceholderSecret = !process.env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET.includes('luxury_secret');
+    const isOrderSimulated = Boolean(
+      payment.isSimulated ||
+      isSimulated ||
+      orderId.startsWith('order_sim_') ||
+      isTestPaymentMode()
+    );
 
     let isValidSignature = false;
 
     // Check if official Razorpay HMAC matches
     if (verifyRazorpaySignature({ orderId, paymentId, signature })) {
       isValidSignature = true;
-    } else if (isOrderSimulated || isPlaceholderSecret) {
-      // In development / demo simulated gateway mode, accept authorized test signatures
+    } else if (isOrderSimulated) {
+      // In development / test mode, accept authorized simulated signatures
       const validSimulatedSignatures = [
         'verified_simulated_sig',
         'sig_demo',
@@ -260,7 +266,12 @@ exports.verifyPayment = async (req, res, next) => {
     const monthsToAdd = durationMonthsMap[payment.duration] || 1;
 
     const now = new Date();
-    const previousMembership = user.membership ? user.membership.toObject() : null;
+    const previousMembership =
+      user.membership && typeof user.membership.toObject === 'function'
+        ? user.membership.toObject()
+        : user.membership
+        ? { ...user.membership }
+        : null;
     const isCurrentlyActive =
       user.membership?.status === 'Active' || user.membership?.status === 'Expiring Soon';
     const isFutureExpiry =
@@ -320,14 +331,17 @@ exports.verifyPayment = async (req, res, next) => {
       isFrozen: false,
     };
 
-    // Assign organization & branch if mapped to partner gym
-    if (payment.organization) {
+    // Assign organization & branch for gym visitors/members without overwriting Gym Owner/Admin accounts
+    const isVisitorOrUnassigned = ['Gym Member', 'Member'].includes(user.role) || !user.organization;
+    if (isVisitorOrUnassigned && payment.organization) {
       user.organization = payment.organization;
     }
-    if (payment.branch) {
+    if (isVisitorOrUnassigned && payment.branch) {
       user.assignedBranch = payment.branch;
       user.assignedBranchName = payment.branchName;
-    } else {
+      user.homeClub = payment.branch;
+      user.homeClubName = payment.branchName || user.homeClubName;
+    } else if (isVisitorOrUnassigned) {
       const branchMatch = payment.notes && payment.notes.match(/Branch: (.*) \((.*)\)/);
       if (branchMatch) {
         user.assignedBranchName = branchMatch[1];
@@ -335,7 +349,9 @@ exports.verifyPayment = async (req, res, next) => {
       }
     }
 
-    await user.save();
+    if (typeof user.save === 'function') {
+      await user.save();
+    }
 
     // 11. Trigger Renewal Notifications for Customer & Admins
     if (hasPreviousPlan) {
@@ -353,10 +369,12 @@ exports.verifyPayment = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: `Residency successfully activated for ${payment.planName} (${payment.duration}).`,
+      message: `Membership successfully activated for ${payment.planName} (${payment.duration}).`,
       data: {
         payment,
         membership: user.membership,
+        memberId: user.memberId || '',
+        invoiceNumber: payment.invoiceNumber,
       },
     });
   } catch (error) {

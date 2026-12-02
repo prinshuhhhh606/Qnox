@@ -129,7 +129,13 @@ export default function TrainerRoute({ children }) {
 
         <div className="text-center pt-2">
           <a
-            href="http://localhost:3000/join-as-trainer"
+            href={
+              typeof window !== 'undefined' &&
+              (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+              window.location.port !== '3000'
+                ? 'http://localhost:3000/join-as-trainer'
+                : '/join-as-trainer'
+            }
             className="text-[11px] text-[#c5a880] hover:underline"
           >
             New Trainer? Submit Accreditation Application &rarr;

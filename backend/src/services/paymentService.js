@@ -18,32 +18,45 @@ const getRazorpayInstance = () => {
   return null;
 };
 
+const isTestPaymentMode = () => {
+  if (process.env.PAYMENT_MODE === 'mock') return true;
+  const keyId = process.env.RAZORPAY_KEY_ID || '';
+  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+  if (!keyId || !keySecret) return true;
+  if (keyId.includes('qnox_luxury_key') || keySecret.includes('luxury_secret')) return true;
+  return false;
+};
+
+exports.isTestPaymentMode = isTestPaymentMode;
+
 exports.createRazorpayOrder = async ({ amount, currency = 'INR', receipt, notes = {} }) => {
-  const instance = getRazorpayInstance();
   const amountInPaise = Math.round(amount * 100);
 
-  if (instance) {
-    try {
-      const order = await instance.orders.create({
-        amount: amountInPaise,
-        currency,
-        receipt,
-        notes,
-      });
-      return {
-        id: order.id,
-        amount: order.amount,
-        currency: order.currency,
-        receipt: order.receipt,
-        isSimulated: false,
-      };
-    } catch (err) {
-      console.warn('[Razorpay API Error, Falling back to simulated secure order]:', err.message);
+  if (!isTestPaymentMode()) {
+    const instance = getRazorpayInstance();
+    if (instance) {
+      try {
+        const order = await instance.orders.create({
+          amount: amountInPaise,
+          currency,
+          receipt,
+          notes,
+        });
+        return {
+          id: order.id,
+          amount: order.amount,
+          currency: order.currency,
+          receipt: order.receipt,
+          isSimulated: false,
+        };
+      } catch (err) {
+        console.warn('[Razorpay API Error, Falling back to simulated secure order]:', err.message);
+      }
     }
   }
 
-  // High-availability simulated secure Razorpay order for development/demo
-  const simulatedOrderId = `order_${crypto.randomBytes(8).toString('hex')}`;
+  // High-availability simulated secure Razorpay order for development/test mode
+  const simulatedOrderId = `order_sim_${crypto.randomBytes(6).toString('hex')}`;
   return {
     id: simulatedOrderId,
     amount: amountInPaise,

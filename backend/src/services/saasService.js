@@ -51,6 +51,43 @@ const isPlaceholderRazorpayKey = (keyId = '') => {
 };
 
 /**
+ * Resolves configured SaaS payment mode strictly.
+ * Mock mode is ONLY enabled when BOTH NODE_ENV==='development' AND PAYMENT_MODE==='mock'
+ * AND never on deployed hosting (RENDER / VERCEL / NODE_ENV==='production').
+ */
+exports.getPaymentGatewayConfig = () => {
+  const rawMode = String(process.env.PAYMENT_MODE || 'razorpay').toLowerCase().trim();
+  const isProductionEnv =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RENDER) ||
+    Boolean(process.env.VERCEL);
+  const isDevMockAuthorized =
+    process.env.NODE_ENV === 'development' &&
+    rawMode === 'mock' &&
+    !isProductionEnv;
+
+  return {
+    configuredMode: rawMode === 'mock' ? 'mock' : 'razorpay',
+    effectiveMode: isDevMockAuthorized ? 'mock' : 'razorpay',
+    isMockEnabled: isDevMockAuthorized,
+    isProductionEnv,
+  };
+};
+
+const assertDevMockModeAuthorized = () => {
+  const gw = exports.getPaymentGatewayConfig();
+  if (!gw.isMockEnabled) {
+    const err = new Error(
+      'Security Policy: Mock payment gateway is strictly disabled outside explicit development mode (NODE_ENV=development and PAYMENT_MODE=mock).'
+    );
+    err.statusCode = 403;
+    err.code = 'MOCK_PAYMENT_DISABLED';
+    throw err;
+  }
+  return gw;
+};
+
+/**
  * Cryptographic constant-time HMAC SHA256 verification for Razorpay Checkout
  */
 exports.verifyRazorpayHmacSignature = (orderId, paymentId, signature) => {
@@ -377,6 +414,7 @@ exports.createSaaSOrder = async ({
   }
 
   // Idempotency return if client re-submits exact pending idempotency key
+  const gwConfig = exports.getPaymentGatewayConfig();
   if (idempotencyKey) {
     const existingTx = await SaaSTransaction.findOne({ idempotencyKey, organization: organization._id });
     if (existingTx && existingTx.status === 'PENDING') {
@@ -393,7 +431,9 @@ exports.createSaaSOrder = async ({
         },
         billingCycle: existingTx.billingCycle,
         actionType: existingTx.actionType,
-        key: getRazorpayConfig().keyId,
+        paymentMode: existingTx.isMockPayment ? 'mock' : gwConfig.effectiveMode,
+        isMockEnabled: existingTx.isMockPayment || gwConfig.isMockEnabled,
+        key: existingTx.isMockPayment ? '' : getRazorpayConfig().keyId,
         isLiveGatewayOrder: existingTx.isLiveGatewayOrder,
       };
     }
@@ -421,15 +461,23 @@ exports.createSaaSOrder = async ({
 
   let razorpayOrder = null;
   let isLiveGatewayOrder = false;
-  const isDeployedEnv =
-    process.env.NODE_ENV === 'production' ||
-    Boolean(process.env.RENDER) ||
-    Boolean(process.env.VERCEL);
-
+  let isMockPaymentOrder = false;
+  const isDeployedEnv = gwConfig.isProductionEnv;
   const hasValidKeyId = Boolean(keyId) && !isPlaceholderRazorpayKey(keyId);
   const hasValidSecret = Boolean(keySecret) && !isPlaceholderRazorpaySecret(keySecret);
 
-  if (rzp && hasValidKeyId && hasValidSecret) {
+  if (gwConfig.isMockEnabled) {
+    isMockPaymentOrder = true;
+    razorpayOrder = {
+      id: `mock_order_${crypto.randomBytes(6).toString('hex')}`,
+      amount: amountPaise,
+      currency: 'INR',
+      receipt,
+    };
+    console.info(
+      `[SaaS Mock Gateway] Created dev mock order: orderId=${razorpayOrder.id}, org=${organization._id}, plan=${plan.code}, amount=${invoice.pricing.totalPayable}`
+    );
+  } else if (rzp && hasValidKeyId && hasValidSecret) {
     try {
       razorpayOrder = await rzp.orders.create({
         amount: amountPaise,
@@ -486,6 +534,9 @@ exports.createSaaSOrder = async ({
     currency: 'INR',
     razorpayOrderId: razorpayOrder.id,
     idempotencyKey: idempotencyKey || undefined,
+    paymentMethod: isMockPaymentOrder ? 'MOCK' : 'RAZORPAY',
+    isMockPayment: isMockPaymentOrder,
+    paymentGatewayLabel: isMockPaymentOrder ? 'TEST / MOCK PAYMENT' : '',
     status: 'PENDING',
     invoiceNumber: invoice.invoiceNumber,
     isLiveGatewayOrder,
@@ -505,7 +556,9 @@ exports.createSaaSOrder = async ({
     razorpayOrder,
     billingCycle: normalizedCycle,
     actionType: resolvedAction,
-    key: keyId,
+    paymentMode: isMockPaymentOrder ? 'mock' : 'razorpay',
+    isMockEnabled: isMockPaymentOrder,
+    key: isMockPaymentOrder ? '' : keyId,
     isLiveGatewayOrder,
   };
 };
@@ -516,154 +569,20 @@ exports.createSaaSOrder = async ({
  *    - Enforces idempotency (prevents duplicate payment processing)
  *    - Reads authoritative plan/amount from DB SaaSTransaction (never frontend params)
  */
-exports.verifyAndActivateSaaSSubscription = async ({
-  organizationId,
+/**
+ * Shared subscription activation finalizer used after server-side Razorpay verification OR authorized dev mock success
+ */
+const finalizeSubscriptionActivation = async ({
+  organization,
+  plan,
+  tx,
   razorpayOrderId,
   razorpayPaymentId,
-  razorpaySignature,
+  razorpaySignature = '',
   verifiedViaWebhook = false,
   webhookEventId = '',
-  paidAmountPaise = null,
-  paidCurrency = null,
+  isMock = false,
 }) => {
-  if (!razorpayOrderId || !razorpayPaymentId) {
-    throw new Error('razorpayOrderId and razorpayPaymentId are required for verification.');
-  }
-  if (!verifiedViaWebhook && !razorpaySignature) {
-    throw new Error('razorpaySignature is required for payment verification.');
-  }
-
-  // 1. Lookup authoritative order transaction from database
-  const tx = await SaaSTransaction.findOne({ razorpayOrderId });
-  if (!tx) {
-    throw new Error(`No SaaS payment order found for Order ID: ${razorpayOrderId}`);
-  }
-
-  if (organizationId && String(tx.organization) !== String(organizationId)) {
-    throw new Error('Security Violation: Payment order does not belong to your organization.');
-  }
-
-  const organization = await Organization.findById(tx.organization).populate('owner subscription');
-  if (!organization) {
-    throw new Error('Organization not found.');
-  }
-
-  const plan = await SaaSSubscriptionPlan.findById(tx.plan);
-  if (!plan) {
-    throw new Error('Subscription plan record not found.');
-  }
-
-  // 2. Idempotency Guard: Prevent duplicate processing on already-PAID order or reused paymentId
-  if (tx.status === 'PAID') {
-    const existingSub = await OrganizationSubscription.findById(tx.subscription || organization.subscription);
-    const existingInv = await Invoice.findOne({ invoiceNumber: tx.invoiceNumber });
-    return {
-      duplicate: true,
-      alreadyProcessed: true,
-      message: 'Payment already verified and processed.',
-      organization,
-      subscription: existingSub,
-      invoice: existingInv,
-      transaction: tx,
-      plan,
-    };
-  }
-
-  const duplicatePaymentTx = await SaaSTransaction.findOne({
-    razorpayPaymentId,
-    status: 'PAID',
-    _id: { $ne: tx._id },
-  });
-  if (duplicatePaymentTx) {
-    const existingSub = await OrganizationSubscription.findById(organization.subscription);
-    const existingInv = await Invoice.findOne({ invoiceNumber: duplicatePaymentTx.invoiceNumber });
-    return {
-      duplicate: true,
-      alreadyProcessed: true,
-      message: 'Duplicate Razorpay Payment ID ignored (idempotent guard).',
-      organization,
-      subscription: existingSub,
-      invoice: existingInv,
-      transaction: duplicatePaymentTx,
-      plan,
-    };
-  }
-
-  // 3. Cryptographic Signature Verification (NO bypass in production or checkout)
-  if (!verifiedViaWebhook) {
-    const isValidSignature = exports.verifyRazorpayHmacSignature(
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature
-    );
-    if (!isValidSignature) {
-      console.warn(`[SaaS Razorpay] Invalid signature rejected: orderId=${razorpayOrderId}, org=${organization._id}`);
-      tx.status = 'FAILED';
-      tx.razorpayPaymentId = razorpayPaymentId;
-      tx.failureReason = 'Cryptographic HMAC SHA256 signature verification failed.';
-      await tx.save();
-
-      if (organization.subscriptionStatus !== 'ACTIVE') {
-        organization.subscriptionStatus = 'PAYMENT_FAILED';
-        organization.status = 'Payment-Failed';
-        await organization.save();
-      }
-
-      try {
-        await AuditLog.create({
-          adminId: organization.owner?._id || organization.owner,
-          adminName: organization.ownerName || 'Gym Owner',
-          action: 'SAAS_PAYMENT_SIGNATURE_FAILED',
-          details: `Invalid Razorpay signature rejected for ${organization.name} (Order: ${razorpayOrderId}).`,
-          newValue: { orderId: razorpayOrderId, paymentId: razorpayPaymentId, status: 'FAILED' },
-        });
-      } catch {}
-
-      throw new Error('Payment signature verification failed. Subscription cannot be activated.');
-    }
-  }
-
-  // 3b. Verify authoritative amount & currency against Razorpay payment or webhook payload
-  const expectedAmountPaise = Math.round(Number(tx.amount) * 100);
-  const expectedCurrency = String(tx.currency || 'INR').toUpperCase();
-  let observedAmountPaise = paidAmountPaise != null ? Number(paidAmountPaise) : null;
-  let observedCurrency = paidCurrency ? String(paidCurrency).toUpperCase() : null;
-
-  if (tx.isLiveGatewayOrder && !verifiedViaWebhook && observedAmountPaise == null) {
-    const rzp = getRazorpayClient();
-    const { keyId, keySecret } = getRazorpayConfig();
-    if (rzp && !isPlaceholderRazorpayKey(keyId) && !isPlaceholderRazorpaySecret(keySecret)) {
-      try {
-        const fetchedPayment = await rzp.payments.fetch(razorpayPaymentId);
-        if (fetchedPayment) {
-          if (fetchedPayment.order_id && fetchedPayment.order_id !== razorpayOrderId) {
-            throw new Error('Payment order ID does not match the authorized order.');
-          }
-          observedAmountPaise = Number(fetchedPayment.amount);
-          observedCurrency = String(fetchedPayment.currency || 'INR').toUpperCase();
-        }
-      } catch (fetchErr) {
-        console.error(`[SaaS Razorpay] Gateway payment check failed: orderId=${razorpayOrderId}, error=${fetchErr.message}`);
-        throw new Error(`Payment verification failed against Razorpay gateway: ${fetchErr.message}`);
-      }
-    }
-  }
-
-  if (
-    (observedAmountPaise != null && Math.abs(observedAmountPaise - expectedAmountPaise) > 0) ||
-    (observedCurrency && observedCurrency !== expectedCurrency)
-  ) {
-    console.warn(
-      `[SaaS Razorpay] Payment mismatch rejected: orderId=${razorpayOrderId}, expected=${expectedAmountPaise} ${expectedCurrency}, got=${observedAmountPaise} ${observedCurrency}`
-    );
-    tx.status = 'FAILED';
-    tx.razorpayPaymentId = razorpayPaymentId;
-    tx.failureReason = `Amount/currency mismatch (expected ${expectedAmountPaise} ${expectedCurrency}).`;
-    await tx.save();
-    throw new Error('Payment amount or currency does not match the authorized subscription order.');
-  }
-
-  // 4. Mark Invoice Paid & compute authoritative dates
   const now = new Date();
   const billingCycle = tx.billingCycle || 'monthly';
   const periodDays = billingCycle === 'yearly' ? 365 : 30;
@@ -704,22 +623,24 @@ exports.verifyAndActivateSaaSSubscription = async ({
   await invoiceService.markInvoicePaid(invoice._id, {
     orderId: razorpayOrderId,
     paymentId: razorpayPaymentId,
-    paymentMethod: 'Razorpay',
+    paymentMethod: isMock ? 'MOCK' : 'Razorpay',
   });
 
-  // 5. Create or Update OrganizationSubscription
+  const methodTag = isMock ? 'TEST / MOCK PAYMENT' : (verifiedViaWebhook ? 'Razorpay Webhook' : 'Razorpay');
   const historyEntry = {
     action: tx.actionType || 'Activation',
     planName: plan.name,
     amount: tx.amount,
     billingCycle,
     date: now,
-    performedBy: verifiedViaWebhook ? 'Razorpay Webhook' : (organization.ownerName || 'Gym Owner'),
-    notes: `${tx.actionType || 'Activation'} verified via Razorpay (Payment: ${razorpayPaymentId}, Invoice: ${invoice.invoiceNumber}).`,
+    performedBy: isMock ? 'Mock Dev Gateway' : (verifiedViaWebhook ? 'Razorpay Webhook' : (organization.ownerName || 'Gym Owner')),
+    notes: `${tx.actionType || 'Activation'} verified via ${methodTag} (Payment: ${razorpayPaymentId}, Invoice: ${invoice.invoiceNumber}).`,
   };
 
   let subscription;
+  const ownerRef = organization.owner?._id || organization.owner || tx.user;
   if (existingSub) {
+    existingSub.owner = ownerRef;
     existingSub.plan = plan._id;
     existingSub.planCode = plan.code;
     existingSub.planName = plan.name;
@@ -739,6 +660,7 @@ exports.verifyAndActivateSaaSSubscription = async ({
   } else {
     subscription = await OrganizationSubscription.create({
       organization: organization._id,
+      owner: ownerRef,
       plan: plan._id,
       planCode: plan.code,
       planName: plan.name,
@@ -755,8 +677,10 @@ exports.verifyAndActivateSaaSSubscription = async ({
     });
   }
 
-  // 6. Finalize Transaction record (SaaS revenue ledger)
-  tx.status = 'PAID';
+  tx.status = isMock ? 'MOCK_SUCCESS' : 'PAID';
+  tx.paymentMethod = isMock ? 'MOCK' : 'RAZORPAY';
+  tx.isMockPayment = Boolean(isMock);
+  tx.paymentGatewayLabel = isMock ? 'TEST / MOCK PAYMENT' : '';
   tx.razorpayPaymentId = razorpayPaymentId;
   tx.razorpaySignature = razorpaySignature || tx.razorpaySignature;
   tx.subscription = subscription._id;
@@ -768,7 +692,6 @@ exports.verifyAndActivateSaaSSubscription = async ({
   }
   await tx.save();
 
-  // 7. Activate Organization & Update Plan Quotas
   organization.subscription = subscription._id;
   organization.status = 'Active';
   organization.subscriptionStatus = 'ACTIVE';
@@ -778,7 +701,7 @@ exports.verifyAndActivateSaaSSubscription = async ({
 
   const branchCount = await Club.countDocuments({ organization: organization._id });
   if (branchCount === 0) {
-    organization.onboardingStage = 'SUBSCRIPTION_ACTIVE';
+    organization.onboardingStage = isMock ? 'SUBSCRIPTION_PAID' : 'SUBSCRIPTION_ACTIVE';
   } else {
     const verifiedBranch = await Club.findOne({
       organization: organization._id,
@@ -787,30 +710,30 @@ exports.verifyAndActivateSaaSSubscription = async ({
     organization.onboardingStage = verifiedBranch ? 'ACTIVE_COMPLETED' : 'GYM_VERIFICATION';
   }
   await organization.save();
+
   console.info(
-    `[SaaS Razorpay] Subscription activated: org=${organization._id}, plan=${plan.code}, cycle=${billingCycle}, orderId=${razorpayOrderId}, paymentId=${razorpayPaymentId}`
+    `[SaaS ${isMock ? 'Mock' : 'Razorpay'}] Subscription activated: org=${organization._id}, plan=${plan.code}, cycle=${billingCycle}, orderId=${razorpayOrderId}, paymentId=${razorpayPaymentId}`
   );
 
-  // 8. Record Audit Log
   try {
     await AuditLog.create({
       adminId: organization.owner?._id || organization.owner,
       adminName: organization.ownerName || 'Gym Owner',
-      action: `SAAS_${(tx.actionType || 'ACTIVATION').toUpperCase()}_VERIFIED`,
-      details: `${organization.name} completed ${tx.actionType} on ${plan.name} Plan (${billingCycle}) — ₹${tx.amount}. Invoice: ${invoice.invoiceNumber}.`,
+      action: isMock ? 'SAAS_MOCK_PAYMENT_SUCCESS' : `SAAS_${(tx.actionType || 'ACTIVATION').toUpperCase()}_VERIFIED`,
+      details: `${organization.name} completed ${tx.actionType} (${isMock ? 'TEST / MOCK PAYMENT' : 'Razorpay'}) on ${plan.name} Plan (${billingCycle}) — ₹${tx.amount}. Invoice: ${invoice.invoiceNumber}.`,
       newValue: {
         organizationId: organization._id,
         planCode: plan.code,
         maxBranches: plan.maxBranches,
         expiresAt: currentPeriodEnd,
         paymentId: razorpayPaymentId,
+        paymentMethod: tx.paymentMethod,
       },
     });
   } catch (logErr) {
     console.warn('[SaaS AuditLog warning]:', logErr.message);
   }
 
-  // 9. Dispatch confirmation email
   try {
     await emailService.sendSaaSSubscriptionActivatedEmail({
       user: organization.owner,
@@ -827,6 +750,297 @@ exports.verifyAndActivateSaaSSubscription = async ({
     organization,
     subscription,
     invoice,
+    transaction: tx,
+    plan,
+  };
+};
+
+/**
+ * 4. Verify Payment Signature (or Webhook) & Activate/Renew/Upgrade Subscription
+ *    - Enforces cryptographic HMAC SHA256 signature verification
+ *    - Enforces idempotency (prevents duplicate payment processing)
+ *    - Reads authoritative plan/amount from DB SaaSTransaction (never frontend params)
+ */
+exports.verifyAndActivateSaaSSubscription = async ({
+  organizationId,
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature,
+  verifiedViaWebhook = false,
+  webhookEventId = '',
+  paidAmountPaise = null,
+  paidCurrency = null,
+}) => {
+  if (!razorpayOrderId || !razorpayPaymentId) {
+    throw new Error('razorpayOrderId and razorpayPaymentId are required for verification.');
+  }
+  if (!verifiedViaWebhook && !razorpaySignature) {
+    throw new Error('razorpaySignature is required for payment verification.');
+  }
+
+  const tx = await SaaSTransaction.findOne({ razorpayOrderId });
+  if (!tx) {
+    throw new Error(`No SaaS payment order found for Order ID: ${razorpayOrderId}`);
+  }
+  if (tx.isMockPayment) {
+    throw new Error('Mock payment transactions must be processed via mock development endpoint.');
+  }
+  if (organizationId && String(tx.organization) !== String(organizationId)) {
+    throw new Error('Security Violation: Payment order does not belong to your organization.');
+  }
+
+  const organization = await Organization.findById(tx.organization).populate('owner subscription');
+  if (!organization) throw new Error('Organization not found.');
+
+  const plan = await SaaSSubscriptionPlan.findById(tx.plan);
+  if (!plan) throw new Error('Subscription plan record not found.');
+
+  // Idempotency Guard
+  if (tx.status === 'PAID' || tx.status === 'MOCK_SUCCESS') {
+    const existingSub = await OrganizationSubscription.findById(tx.subscription || organization.subscription);
+    const existingInv = await Invoice.findOne({ invoiceNumber: tx.invoiceNumber });
+    return {
+      duplicate: true,
+      alreadyProcessed: true,
+      message: 'Payment already verified and processed.',
+      organization,
+      subscription: existingSub,
+      invoice: existingInv,
+      transaction: tx,
+      plan,
+    };
+  }
+
+  const duplicatePaymentTx = await SaaSTransaction.findOne({
+    razorpayPaymentId,
+    status: { $in: ['PAID', 'MOCK_SUCCESS'] },
+    _id: { $ne: tx._id },
+  });
+  if (duplicatePaymentTx) {
+    const existingSub = await OrganizationSubscription.findById(organization.subscription);
+    const existingInv = await Invoice.findOne({ invoiceNumber: duplicatePaymentTx.invoiceNumber });
+    return {
+      duplicate: true,
+      alreadyProcessed: true,
+      message: 'Duplicate Razorpay Payment ID ignored (idempotent guard).',
+      organization,
+      subscription: existingSub,
+      invoice: existingInv,
+      transaction: duplicatePaymentTx,
+      plan,
+    };
+  }
+
+  if (!verifiedViaWebhook) {
+    const isValidSignature = exports.verifyRazorpayHmacSignature(
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
+    );
+    if (!isValidSignature) {
+      console.warn(`[SaaS Razorpay] Invalid signature rejected: orderId=${razorpayOrderId}, org=${organization._id}`);
+      tx.status = 'FAILED';
+      tx.razorpayPaymentId = razorpayPaymentId;
+      tx.failureReason = 'Cryptographic HMAC SHA256 signature verification failed.';
+      await tx.save();
+
+      if (organization.subscriptionStatus !== 'ACTIVE') {
+        organization.subscriptionStatus = 'PAYMENT_FAILED';
+        organization.status = 'Payment-Failed';
+        await organization.save();
+      }
+
+      try {
+        await AuditLog.create({
+          adminId: organization.owner?._id || organization.owner,
+          adminName: organization.ownerName || 'Gym Owner',
+          action: 'SAAS_PAYMENT_SIGNATURE_FAILED',
+          details: `Invalid Razorpay signature rejected for ${organization.name} (Order: ${razorpayOrderId}).`,
+          newValue: { orderId: razorpayOrderId, paymentId: razorpayPaymentId, status: 'FAILED' },
+        });
+      } catch {}
+
+      throw new Error('Payment signature verification failed. Subscription cannot be activated.');
+    }
+  }
+
+  const expectedAmountPaise = Math.round(Number(tx.amount) * 100);
+  const expectedCurrency = String(tx.currency || 'INR').toUpperCase();
+  let observedAmountPaise = paidAmountPaise != null ? Number(paidAmountPaise) : null;
+  let observedCurrency = paidCurrency ? String(paidCurrency).toUpperCase() : null;
+
+  if (tx.isLiveGatewayOrder && !verifiedViaWebhook && observedAmountPaise == null) {
+    const rzp = getRazorpayClient();
+    const { keyId, keySecret } = getRazorpayConfig();
+    if (rzp && !isPlaceholderRazorpayKey(keyId) && !isPlaceholderRazorpaySecret(keySecret)) {
+      try {
+        const fetchedPayment = await rzp.payments.fetch(razorpayPaymentId);
+        if (fetchedPayment) {
+          if (fetchedPayment.order_id && fetchedPayment.order_id !== razorpayOrderId) {
+            throw new Error('Payment order ID does not match the authorized order.');
+          }
+          observedAmountPaise = Number(fetchedPayment.amount);
+          observedCurrency = String(fetchedPayment.currency || 'INR').toUpperCase();
+        }
+      } catch (fetchErr) {
+        console.error(`[SaaS Razorpay] Gateway payment check failed: orderId=${razorpayOrderId}, error=${fetchErr.message}`);
+        throw new Error(`Payment verification failed against Razorpay gateway: ${fetchErr.message}`);
+      }
+    }
+  }
+
+  if (
+    (observedAmountPaise != null && Math.abs(observedAmountPaise - expectedAmountPaise) > 0) ||
+    (observedCurrency && observedCurrency !== expectedCurrency)
+  ) {
+    console.warn(
+      `[SaaS Razorpay] Payment mismatch rejected: orderId=${razorpayOrderId}, expected=${expectedAmountPaise} ${expectedCurrency}, got=${observedAmountPaise} ${observedCurrency}`
+    );
+    tx.status = 'FAILED';
+    tx.razorpayPaymentId = razorpayPaymentId;
+    tx.failureReason = `Amount/currency mismatch (expected ${expectedAmountPaise} ${expectedCurrency}).`;
+    await tx.save();
+    throw new Error('Payment amount or currency does not match the authorized subscription order.');
+  }
+
+  return finalizeSubscriptionActivation({
+    organization,
+    plan,
+    tx,
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+    verifiedViaWebhook,
+    webhookEventId,
+    isMock: false,
+  });
+};
+
+/**
+ * 4b. Development-Only Mock Payment Processor (Strictly guarded by NODE_ENV=development & PAYMENT_MODE=mock)
+ */
+exports.processMockSaaSPayment = async ({
+  organizationId,
+  orderId,
+  outcome,
+  expectedAmount = null,
+}) => {
+  assertDevMockModeAuthorized();
+
+  const normalizedOutcome = String(outcome || '').toUpperCase().trim();
+  if (!['SUCCESS', 'FAILED', 'CANCELLED'].includes(normalizedOutcome)) {
+    const err = new Error("Invalid mock payment outcome. Expected 'SUCCESS', 'FAILED', or 'CANCELLED'.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!orderId) {
+    const err = new Error('orderId is required to process mock payment.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const tx = await SaaSTransaction.findOne({ razorpayOrderId: orderId });
+  if (!tx) {
+    const err = new Error(`Mock transaction not found for order ID: ${orderId}`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (organizationId && String(tx.organization) !== String(organizationId)) {
+    const err = new Error('Security Violation: Mock payment order does not belong to your organization.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!tx.isMockPayment || tx.paymentMethod !== 'MOCK') {
+    const err = new Error('Target order is not a mock development order.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (expectedAmount != null && Number(expectedAmount) !== Number(tx.amount)) {
+    const err = new Error(
+      `Invalid subscription amount: backend authorized ₹${tx.amount}, received ₹${expectedAmount}.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const organization = await Organization.findById(tx.organization).populate('owner subscription');
+  if (!organization) throw new Error('Organization not found.');
+
+  const plan = await SaaSSubscriptionPlan.findById(tx.plan);
+  if (!plan) throw new Error('Subscription plan record not found.');
+
+  // Strict idempotency protection against duplicate mock payment processing
+  if (tx.status === 'MOCK_SUCCESS' || tx.status === 'PAID') {
+    const existingSub = await OrganizationSubscription.findById(tx.subscription || organization.subscription);
+    const existingInv = await Invoice.findOne({ invoiceNumber: tx.invoiceNumber });
+    return {
+      duplicate: true,
+      alreadyProcessed: true,
+      message: 'Mock payment already processed earlier (duplicate ignored).',
+      organization,
+      subscription: existingSub,
+      invoice: existingInv,
+      transaction: tx,
+      plan,
+    };
+  }
+
+  if (normalizedOutcome === 'SUCCESS') {
+    const mockPaymentId = `mock_pay_${crypto.randomBytes(6).toString('hex')}`;
+    return finalizeSubscriptionActivation({
+      organization,
+      plan,
+      tx,
+      razorpayOrderId: tx.razorpayOrderId,
+      razorpayPaymentId: mockPaymentId,
+      isMock: true,
+    });
+  }
+
+  // Handle FAILED or CANCELLED safely without activating subscription
+  const isCancel = normalizedOutcome === 'CANCELLED';
+  tx.status = isCancel ? 'CANCELLED' : 'FAILED';
+  tx.failureReason = isCancel
+    ? 'Payment cancelled by Gym Owner in mock development checkout.'
+    : 'Simulated payment failure triggered in mock development gateway.';
+  await tx.save();
+
+  if (tx.invoiceNumber && isCancel) {
+    await Invoice.findOneAndUpdate(
+      { invoiceNumber: tx.invoiceNumber, status: 'Unpaid' },
+      { $set: { status: 'Cancelled' } }
+    );
+  } else if (tx.invoiceNumber && !isCancel) {
+    await Invoice.findOneAndUpdate(
+      { invoiceNumber: tx.invoiceNumber, status: 'Unpaid' },
+      { $set: { status: 'Failed' } }
+    );
+  }
+
+  if (organization.subscriptionStatus !== 'ACTIVE' && organization.status !== 'Active') {
+    organization.subscriptionStatus = isCancel ? 'PENDING_PAYMENT' : 'PAYMENT_FAILED';
+    organization.status = isCancel ? 'Pending-Payment' : 'Payment-Failed';
+    await organization.save();
+  }
+
+  try {
+    await AuditLog.create({
+      adminId: organization.owner?._id || organization.owner,
+      adminName: organization.ownerName || 'Gym Owner',
+      action: isCancel ? 'SAAS_MOCK_PAYMENT_CANCELLED' : 'SAAS_MOCK_PAYMENT_FAILED',
+      details: `${organization.name} mock payment ${tx.status} (Order: ${tx.razorpayOrderId}).`,
+      newValue: { orderId: tx.razorpayOrderId, status: tx.status, paymentMethod: 'MOCK' },
+    });
+  } catch {}
+
+  return {
+    duplicate: false,
+    outcome: normalizedOutcome,
+    organization,
     transaction: tx,
     plan,
   };
@@ -940,4 +1154,89 @@ exports.enforceQuotaLimit = async (organizationId, resourceType) => {
       throw err;
     }
   }
+};
+
+/**
+ * 7. Visitor Website Snapshot, Draft Overlay & Signed Preview Token Helpers
+ */
+const WEBSITE_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
+
+exports.signWebsitePreviewToken = (clubId, orgId = '') => {
+  const secret = process.env.JWT_SECRET || 'qnox_luxury_jwt_secret_key_2026';
+  const exp = Date.now() + WEBSITE_PREVIEW_TTL_MS;
+  const payload = `${String(clubId)}:${String(orgId || '')}:${exp}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return `${exp}.${sig}`;
+};
+
+exports.verifyWebsitePreviewToken = (token, clubId, orgId = '') => {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  const [expStr, sigHex] = token.split('.');
+  const exp = Number(expStr);
+  if (!exp || Number.isNaN(exp) || Date.now() > exp) return false;
+  const secret = process.env.JWT_SECRET || 'qnox_luxury_jwt_secret_key_2026';
+  const payload = `${String(clubId)}:${String(orgId || '')}:${exp}`;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  try {
+    return (
+      sigHex.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(sigHex, 'hex'), Buffer.from(expected, 'hex'))
+    );
+  } catch {
+    return false;
+  }
+};
+
+exports.pickWebsiteFields = (branch = {}) => {
+  const plain = typeof branch.toObject === 'function' ? branch.toObject() : branch;
+  return {
+    name: plain.name || '',
+    displayName: plain.displayName || plain.name || '',
+    tagline: plain.tagline || '',
+    description: plain.description || '',
+    logo: plain.logo || '',
+    heroImage: plain.heroImage || plain.media?.heroImage || '',
+    gallery: Array.isArray(plain.gallery) ? [...plain.gallery] : [],
+    media: plain.media ? { ...plain.media } : { heroImage: plain.heroImage || '', interiorGallery: Array.isArray(plain.gallery) ? [...plain.gallery] : [] },
+    amenities: Array.isArray(plain.amenities) ? [...plain.amenities] : [],
+    facilitiesBreakdown: plain.facilitiesBreakdown ? { ...plain.facilitiesBreakdown } : {},
+    features: plain.features ? { ...plain.features } : {},
+    openingHours: plain.openingHours ? { ...plain.openingHours } : { weekdays: '06:00 - 22:30', weekends: '07:30 - 20:00' },
+    operatingDays: Array.isArray(plain.operatingDays) ? [...plain.operatingDays] : [],
+    phone: plain.phone || '',
+    email: plain.email || '',
+    address: plain.address || '',
+    city: plain.city || '',
+    state: plain.state || '',
+    postalCode: plain.postalCode || '',
+    mapsLink: plain.mapsLink || '',
+    websiteTemplate: plain.websiteTemplate || 'luxury-obsidian',
+    websiteTheme: plain.websiteTheme ? { ...plain.websiteTheme } : { accentColor: '#c5a880' },
+  };
+};
+
+exports.mergeWebsiteDraft = (branch = {}) => {
+  const base = exports.pickWebsiteFields(branch);
+  const draft = (typeof branch.toObject === 'function' ? branch.toObject() : branch).websiteDraft;
+  if (!draft || typeof draft !== 'object') return base;
+  return {
+    ...base,
+    ...draft,
+    openingHours: {
+      ...(base.openingHours || {}),
+      ...(draft.openingHours || {}),
+    },
+    facilitiesBreakdown: {
+      ...(base.facilitiesBreakdown || {}),
+      ...(draft.facilitiesBreakdown || {}),
+    },
+    features: {
+      ...(base.features || {}),
+      ...(draft.features || {}),
+    },
+    websiteTheme: {
+      ...(base.websiteTheme || {}),
+      ...(draft.websiteTheme || {}),
+    },
+  };
 };

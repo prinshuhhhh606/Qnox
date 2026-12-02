@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Building2, ShieldCheck, User, Mail, Phone, Lock, FileText,
-  MapPin, CheckCircle2, AlertTriangle, ArrowRight, UploadCloud,
-  Check, Info, Sparkles, Compass, Shield
+  CheckCircle2, AlertTriangle, ArrowRight, UploadCloud,
+  Check, Sparkles, Shield
 } from 'lucide-react';
 import { applyGymOwnerPartner } from '../services/api';
 import APP_CONFIG from '../config/appConfig';
@@ -29,8 +29,6 @@ export default function GymOwnerRegisterPage() {
     branchCount: 1,
     expectedMembers: 150,
     businessDescription: '',
-    latitude: '',
-    longitude: '',
   });
 
   // Verification badges state
@@ -52,38 +50,10 @@ export default function GymOwnerRegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [submittedApp, setSubmittedApp] = useState(null);
-  const [locating, setLocating] = useState(false);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleDetectGPS = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setFormData((prev) => ({
-          ...prev,
-          latitude: pos.coords.latitude.toFixed(6),
-          longitude: pos.coords.longitude.toFixed(6),
-        }));
-        setLocating(false);
-      },
-      () => {
-        // Fallback Mumbai Bandra coordinates
-        setFormData((prev) => ({
-          ...prev,
-          latitude: '19.0596',
-          longitude: '72.8295',
-        }));
-        setLocating(false);
-      }
-    );
   };
 
   const handleVerifyEmail = () => {
@@ -181,8 +151,6 @@ export default function GymOwnerRegisterPage() {
         branchCount: Number(formData.branchCount) || 1,
         expectedMembers: Number(formData.expectedMembers) || 150,
         businessDescription: formData.businessDescription,
-        latitude: formData.latitude ? Number(formData.latitude) : undefined,
-        longitude: formData.longitude ? Number(formData.longitude) : undefined,
         documents: uploadedDocs,
         emailVerified,
         phoneVerified,
@@ -241,7 +209,7 @@ export default function GymOwnerRegisterPage() {
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#c5a880]" />
                 Location Verification Clear:
               </div>
-              Your facility coordinates have been verified clear against all company-owned protected territories. Your business registration credentials have been forwarded to the Super Admin Verification Gateway.
+              Your facility address and city details have been logged. Your business registration credentials have been forwarded to the Super Admin Verification Gateway.
             </div>
           )}
 
@@ -592,68 +560,11 @@ export default function GymOwnerRegisterPage() {
             </div>
           </div>
 
-          {/* Section 3: GPS Geofence Verification */}
-          <div>
-            <div className="flex justify-between items-center border-b border-white/10 pb-4 mb-6">
-              <h2 className="font-serif text-lg sm:text-xl font-light text-white flex items-center gap-3">
-                <MapPin className="w-4 h-4 text-[#c5a880]" />
-                <span>3. Facility Geolocation & Territory Verification</span>
-              </h2>
-              <button
-                type="button"
-                onClick={handleDetectGPS}
-                disabled={locating}
-                className="text-[10px] font-mono uppercase tracking-widest px-3.5 py-1.5 bg-[#c5a880]/10 border border-[#c5a880]/40 text-[#c5a880] hover:bg-[#c5a880] hover:text-black transition flex items-center gap-1.5"
-              >
-                <Compass className="w-3.5 h-3.5" />
-                {locating ? 'Detecting GPS...' : 'Auto-Detect GPS'}
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div>
-                <label className="block text-[11px] font-mono uppercase tracking-wider text-neutral-300 mb-2">
-                  GPS Latitude (Decimal)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  name="latitude"
-                  value={formData.latitude}
-                  onChange={handleInputChange}
-                  placeholder="e.g. 19.0596"
-                  className="w-full bg-[#121212] border border-white/10 focus:border-[#c5a880] focus:ring-1 focus:ring-[#c5a880]/30 px-4 py-3 text-xs sm:text-sm text-white placeholder-neutral-600 focus:outline-none transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono uppercase tracking-wider text-neutral-300 mb-2">
-                  GPS Longitude (Decimal)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  name="longitude"
-                  value={formData.longitude}
-                  onChange={handleInputChange}
-                  placeholder="e.g. 72.8295"
-                  className="w-full bg-[#121212] border border-white/10 focus:border-[#c5a880] focus:ring-1 focus:ring-[#c5a880]/30 px-4 py-3 text-xs sm:text-sm text-white placeholder-neutral-600 focus:outline-none transition"
-                />
-              </div>
-
-              <div className="sm:col-span-2 bg-[#0d0d0d] p-4 border border-white/10 text-xs text-neutral-300 flex items-start gap-3">
-                <Info className="w-4 h-4 text-[#c5a880] shrink-0 mt-0.5" />
-                <span className="font-light leading-relaxed">
-                  Coordinates help members locate your gym accurately on maps. Open Territory Policy applies — no 5 KM or 10 KM distance restrictions block your onboarding.
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 4: Document Verification Uploads */}
+          {/* Section 3: Document Verification Uploads */}
           <div>
             <h2 className="font-serif text-lg sm:text-xl font-light text-white flex items-center gap-3 border-b border-white/10 pb-4 mb-6">
               <FileText className="w-4 h-4 text-[#c5a880]" />
-              <span>4. Business Verification Credentials</span>
+              <span>3. Business Verification Credentials</span>
             </h2>
 
             <div className="space-y-3 mb-5">

@@ -15,11 +15,11 @@ const ClubSchema = new mongoose.Schema(
     },
     location: {
       type: String,
-      required: true,
+      default: '',
     },
     address: {
       type: String,
-      required: true,
+      default: '',
     },
     mapsLink: {
       type: String,
@@ -32,15 +32,15 @@ const ClubSchema = new mongoose.Schema(
     },
     tagline: {
       type: String,
-      required: true,
+      default: '',
     },
     description: {
       type: String,
-      required: true,
+      default: '',
     },
     heroImage: {
       type: String,
-      required: true,
+      default: '',
     },
     gallery: [
       {
@@ -89,15 +89,7 @@ const ClubSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
-    // GPS Territory Protection & Geofencing
-    latitude: {
-      type: Number,
-      default: 51.5118, // Default central location
-    },
-    longitude: {
-      type: Number,
-      default: -0.1473,
-    },
+    // Territory Protection Config
     isCompanyOwned: {
       type: Boolean,
       default: true,
@@ -116,6 +108,11 @@ const ClubSchema = new mongoose.Schema(
     organization: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Organization',
+    },
+    gymOwnerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
     },
     gymType: {
       type: String,
@@ -178,8 +175,8 @@ const ClubSchema = new mongoose.Schema(
     },
     publicationStatus: {
       type: String,
-      enum: ['DRAFT', 'READY_TO_PUBLISH', 'PUBLISHED', 'UNPUBLISHED'],
-      default: 'PUBLISHED',
+      enum: ['DRAFT', 'PENDING_VERIFICATION', 'READY_TO_PUBLISH', 'PUBLISHED', 'UNPUBLISHED', 'SUSPENDED'],
+      default: 'DRAFT',
     },
     branchType: {
       type: String,
@@ -300,11 +297,32 @@ const ClubSchema = new mongoose.Schema(
     websiteCreatedAt: {
       type: Date,
     },
+    websiteTemplate: {
+      type: String,
+      default: 'luxury-obsidian',
+    },
+    websiteDraft: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    websiteDraftSavedAt: {
+      type: Date,
+    },
+    publishedWebsiteSnapshot: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     websiteTheme: {
       accentColor: { type: String, default: '#c5a880' },
+      backgroundColor: { type: String, default: '#050505' },
+      surfaceColor: { type: String, default: '#0a0a0a' },
+      textColor: { type: String, default: '#f5f5f5' },
+      fontFamily: { type: String, default: 'serif' },
       showTrainers: { type: Boolean, default: true },
       showPlans: { type: Boolean, default: true },
       showFacilities: { type: Boolean, default: true },
+      showGallery: { type: Boolean, default: true },
+      showTimetable: { type: Boolean, default: true },
     },
     locationDocuments: [
       {
@@ -317,6 +335,13 @@ const ClubSchema = new mongoose.Schema(
     rejectionReason: {
       type: String,
       default: '',
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    approvedAt: {
+      type: Date,
     },
     verifiedBy: {
       type: mongoose.Schema.Types.ObjectId,

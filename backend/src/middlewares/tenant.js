@@ -1,4 +1,6 @@
 const Organization = require('../models/Organization');
+const User = require('../models/User');
+const { getOrCreateHQOrganization } = require('../services/saasService');
 
 /**
  * Strict Multi-Tenant Isolation Middleware
@@ -15,27 +17,58 @@ exports.verifyTenant = async (req, res, next) => {
 
     const { role } = req.user;
 
-    // 1. Super Admin has global platform visibility
+    // 1. Super Admin has global platform visibility (defaults to QNOX HQ Organization when no explicit org is targeted)
     if (role === 'Super Admin') {
       req.isSuperAdmin = true;
-      req.tenantOrgId = req.query.organizationId || req.body.organizationId || null;
+      const requestedOrgId = req.query.organizationId || req.body?.organizationId || req.params?.organizationId || null;
+      if (requestedOrgId) {
+        req.tenantOrgId = requestedOrgId;
+        return next();
+      }
+
+      if (req.user.organization) {
+        const linkedOrg = await Organization.findById(req.user.organization).select('_id').lean();
+        if (linkedOrg) {
+          req.tenantOrgId = linkedOrg._id;
+          return next();
+        }
+      }
+
+      const hqOrg = await getOrCreateHQOrganization();
+      req.tenantOrgId = hqOrg ? hqOrg._id : null;
       return next();
     }
 
     // 2. Gym Owner & Company Admin are bound strictly to their Organization
     if (role === 'Gym Owner' || role === 'Company Admin') {
-      if (!req.user.organization) {
+      let resolvedOrgId = req.user.organization || null;
+
+      if (resolvedOrgId) {
+        const exists = await Organization.exists({ _id: resolvedOrgId });
+        if (!exists) resolvedOrgId = null;
+      }
+
+      if (!resolvedOrgId) {
+        const ownedOrg = await Organization.findOne({ owner: req.user._id }).select('_id').lean();
+        if (ownedOrg) {
+          resolvedOrgId = ownedOrg._id;
+          req.user.organization = ownedOrg._id;
+          User.updateOne({ _id: req.user._id }, { $set: { organization: ownedOrg._id } }).catch(() => {});
+        }
+      }
+
+      if (!resolvedOrgId) {
         return res.status(403).json({
           success: false,
           message: 'Access Denied: No gym organization is associated with your account.',
         });
       }
 
-      req.tenantOrgId = req.user.organization;
+      req.tenantOrgId = resolvedOrgId;
 
       // Verify that if a target organization was requested in params/body, it matches
-      const targetOrg = req.params.organizationId || req.body.organizationId || req.query.organizationId;
-      if (targetOrg && String(targetOrg) !== String(req.user.organization)) {
+      const targetOrg = req.params.organizationId || req.body?.organizationId || req.query.organizationId;
+      if (targetOrg && String(targetOrg) !== String(resolvedOrgId)) {
         return res.status(403).json({
           success: false,
           message: 'Security Violation: Cross-tenant data access is strictly forbidden.',

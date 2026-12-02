@@ -1361,7 +1361,11 @@ export default function NetworkTab({ onShowToast }) {
                           ₹{(tx.amount || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="p-3 text-center text-[10px]">
-                          {tx.webhookVerified ? (
+                          {tx.isMockPayment || tx.paymentMethod === 'MOCK' || tx.status === 'MOCK_SUCCESS' ? (
+                            <span className="px-1.5 py-0.5 bg-amber-500/15 text-amber-300 border border-amber-500/40 font-bold">
+                              MOCK • TEST / MOCK PAYMENT
+                            </span>
+                          ) : tx.webhookVerified ? (
                             <span className="text-emerald-400">WEBHOOK + HMAC</span>
                           ) : tx.status === 'PAID' ? (
                             <span className="text-sky-400">HMAC VERIFIED</span>
@@ -1371,10 +1375,12 @@ export default function NetworkTab({ onShowToast }) {
                         </td>
                         <td className="p-3 text-center">
                           <span className={`px-2 py-0.5 text-[9px] font-bold uppercase border ${
-                            tx.status === 'PAID'
+                            tx.status === 'PAID' || tx.status === 'MOCK_SUCCESS'
                               ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/40'
                               : tx.status === 'FAILED'
                               ? 'bg-rose-950/60 text-rose-400 border-rose-500/40'
+                              : tx.status === 'CANCELLED'
+                              ? 'bg-neutral-800 text-neutral-300 border-neutral-600'
                               : 'bg-amber-950/60 text-amber-400 border-amber-500/40'
                           }`}>
                             {tx.status}

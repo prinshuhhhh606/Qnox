@@ -6,7 +6,10 @@ const getApiBase = () => {
   }
   if (
     typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.localhost') ||
+      window.location.hostname.endsWith('.127.0.0.1'))
   ) {
     return 'http://127.0.0.1:5000/api';
   }
@@ -177,6 +180,46 @@ export const recordFailedSaaSPayment = async (payload) => {
   });
   const data = await res.json().catch(() => ({}));
   return data;
+};
+
+export const createSaaSOrder = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/create-order`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to create subscription order');
+  return data.data;
+};
+
+export const fetchSaaSPaymentMode = async () => {
+  const res = await fetch(`${API_BASE}/saas/payment-mode`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to check payment mode');
+  return data.data;
+};
+
+export const processMockSaaSPayment = async (payload) => {
+  const res = await fetch(`${API_BASE}/saas/mock/complete`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to process mock payment');
+  return data;
+};
+
+export const fetchMySaaSSubscription = async () => {
+  const res = await fetch(`${API_BASE}/saas/my-subscription`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to fetch SaaS subscription');
+  return data.data;
 };
 
 export const fetchMySaaSTransactions = async () => {
@@ -539,4 +582,20 @@ export const deleteTenantPlan = async (id) => {
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Failed to delete membership plan');
   return data;
+};
+
+/* ================= IMAGE UPLOAD ================= */
+export const uploadImageFile = async (file) => {
+  const formData = new FormData();
+  formData.append('image', file);
+
+  const token = getAuthToken();
+  const res = await fetch(`${API_BASE}/upload`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Image upload failed');
+  return data.data;
 };

@@ -21,10 +21,18 @@ const MembershipInquirySchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    club: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Club',
+    },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+    },
     membershipTier: {
       type: String,
-      enum: ['THE RESIDENT', 'THE METROPOLITAN', 'THE OBSIDIAN BLACK', 'UNSURE / TOUR ONLY'],
       default: 'UNSURE / TOUR ONLY',
+      trim: true,
     },
     preferredTime: {
       type: String,
