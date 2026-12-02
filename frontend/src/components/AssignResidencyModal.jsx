@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { updateMemberResidency, fetchMembershipPlans } from '../services/api';
+import { resolveMediaUrl, handleMediaError } from '../utils/mediaUrl';
 import './AssignResidencyModal.css';
 
 const BILLING_CYCLES = [
@@ -191,7 +192,12 @@ export default function AssignResidencyModal({
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-full bg-neutral-900 border border-[#c5a880]/30 overflow-hidden flex items-center justify-center flex-shrink-0">
               {member.avatar ? (
-                <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
+                <img
+                  src={resolveMediaUrl(member.avatar)}
+                  alt={member.name}
+                  onError={(e) => handleMediaError(e)}
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <span className="font-serif text-base text-[#c5a880]">
                   {member.name?.charAt(0) || 'M'}

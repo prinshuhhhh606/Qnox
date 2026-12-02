@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, Link as LinkIcon, X, Loader2 } from 'lucide-react';
 import { uploadImageFile } from '../services/api';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 import './ImageUploadField.css';
 
 export const parseImageUrlList = (raw) => {
@@ -147,10 +148,10 @@ export default function MultiImageUploadField({
           {items.map((src, idx) => (
             <div key={`${idx}-${src.slice(0, 24)}`} className="relative group bg-[#121212] border border-neutral-800 h-16 overflow-hidden">
               <img
-                src={src}
+                src={resolveMediaUrl(src)}
                 alt={`Gallery ${idx + 1}`}
                 className="w-full h-full object-cover"
-                onError={(e) => { e.target.style.display = 'none'; }}
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
               />
               <button
                 type="button"

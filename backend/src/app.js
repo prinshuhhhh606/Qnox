@@ -6,6 +6,7 @@ const path = require('path');
 const errorHandler = require('./middlewares/errorHandler');
 const { getDBStatus } = require('./config/db');
 const { apiLimiter } = require('./middlewares/rateLimiter');
+const { sanitizeMediaUrlsInJsonString, shouldNormalizeMediaUrls } = require('./services/storageService');
 
 // Route imports
 const authRoutes = require('./routes/authRoutes');
@@ -38,37 +39,68 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-// Robust Production CORS Configuration for Vercel & Localhost
-const allowedOrigins = [
-  'https://qnox.vercel.app',
-  'https://owner.qnox.com',
-  'https://owner.qnoxgym.com',
-  'https://qnox.onrender.com',
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://localhost:3002',
-  'http://localhost:3003',
-  'http://localhost:5173',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:3001',
-  'http://127.0.0.1:3002',
-  'http://127.0.0.1:3003',
-  'http://127.0.0.1:5173',
-];
+// Robust Production CORS Configuration for Vercel, Custom Domains & Localhost
+const configuredEnvOrigins = [
+  process.env.FRONTEND_URL,
+  process.env.CLIENT_URL,
+  process.env.OWNER_APP_URL,
+  process.env.ADMIN_APP_URL,
+  process.env.TRAINER_APP_URL,
+  process.env.CUSTOMER_APP_URL,
+  ...(process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',') : []),
+]
+  .map((o) => String(o || '').trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(
+  new Set([
+    'https://qnox.vercel.app',
+    'https://owner.qnox.com',
+    'https://owner.qnoxgym.com',
+    'https://qnox.onrender.com',
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://localhost:3002',
+    'http://localhost:3003',
+    'http://localhost:5173',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:3001',
+    'http://127.0.0.1:3002',
+    'http://127.0.0.1:3003',
+    'http://127.0.0.1:5173',
+    ...configuredEnvOrigins,
+  ])
+);
+
+const isOriginPermitted = (origin) => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  try {
+    const { hostname, protocol } = new URL(origin);
+    if (!['https:', 'http:'].includes(protocol)) return false;
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.endsWith('.localhost') ||
+      hostname.endsWith('.vercel.app') ||
+      hostname.endsWith('.onrender.com') ||
+      hostname.endsWith('.qnox.com') ||
+      hostname.endsWith('.qnoxgym.com')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return process.env.NODE_ENV !== 'production';
+};
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow non-browser requests or same-origin
-    if (!origin) return callback(null, true);
-    if (
-      allowedOrigins.includes(origin) ||
-      origin.endsWith('.vercel.app') ||
-      origin.endsWith('.onrender.com')
-    ) {
+    if (isOriginPermitted(origin)) {
       return callback(null, true);
     }
-    // Graceful open access for public API
-    return callback(null, true);
+    return callback(new Error(`Origin ${origin} is not allowed by QNOX CORS policy.`));
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
@@ -88,8 +120,36 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Static file serving for user and admin uploads
-app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
+// Normalize legacy localhost/127.0.0.1 upload URLs in JSON API responses for non-local/production callers
+app.use((req, res, next) => {
+  if (!shouldNormalizeMediaUrls(req)) return next();
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      const serialized = JSON.stringify(body);
+      const sanitized = sanitizeMediaUrlsInJsonString(serialized, req);
+      if (sanitized !== serialized) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(sanitized);
+      }
+    } catch {
+      // Fallback to standard res.json if serialization fails
+    }
+    return originalJson(body);
+  };
+  return next();
+});
+
+// Static file serving for uploaded media with cross-origin asset headers
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    next();
+  },
+  express.static(path.join(__dirname, '../public/uploads'), { maxAge: '7d' })
+);
 
 // Logging
 if (process.env.NODE_ENV !== 'test') {

@@ -1,23 +1,33 @@
-exports.uploadSingleImage = (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({
+const { uploadImageToStorage } = require('../services/storageService');
+
+exports.uploadSingleImage = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No image file uploaded or file rejected by format rules.',
+      });
+    }
+
+    const result = await uploadImageToStorage({
+      file: req.file,
+      user: req.user,
+      req,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message:
+        result.storageProvider === 'cloudinary'
+          ? 'Image uploaded securely to permanent cloud storage.'
+          : 'Image uploaded successfully.',
+      data: result,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
       success: false,
-      message: 'No image file uploaded or file rejected by sanctuary format rules.',
+      message: err.message || 'Image upload failed.',
     });
   }
-
-  const relativeUrl = `/uploads/${req.file.filename}`;
-  const fullUrl = `${req.protocol}://${req.get('host')}${relativeUrl}`;
-
-  res.status(200).json({
-    success: true,
-    message: 'Image uploaded successfully to sanctuary storage.',
-    data: {
-      filename: req.file.filename,
-      relativeUrl,
-      url: fullUrl,
-      size: req.file.size,
-      mimetype: req.file.mimetype,
-    },
-  });
 };

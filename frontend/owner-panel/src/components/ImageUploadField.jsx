@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, Link as LinkIcon, X, Check, Loader2 } from 'lucide-react';
 import { uploadImageFile } from '../services/api';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 import './ImageUploadField.css';
 
 export default function ImageUploadField({
@@ -138,10 +139,10 @@ export default function ImageUploadField({
       {value && (
         <div className="qnox-image-preview-box">
           <img
-            src={value}
+            src={resolveMediaUrl(value)}
             alt="Preview"
             className="qnox-preview-thumb"
-            onError={(e) => { e.target.style.display = 'none'; }}
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
           />
           <div className="flex-1 min-w-0">
             <div className="text-[10px] text-[#c5a880] tracking-widest uppercase font-bold flex items-center space-x-1">
@@ -149,7 +150,7 @@ export default function ImageUploadField({
               <span>IMAGE ATTACHED</span>
             </div>
             <div className="text-[11px] text-neutral-400 truncate font-mono mt-0.5">
-              {value.startsWith('data:') ? 'Local file uploaded & ready' : value}
+              {value.startsWith('data:') ? 'Local file uploaded & ready' : resolveMediaUrl(value)}
             </div>
           </div>
           <button

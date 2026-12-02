@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, Link as LinkIcon, Image as ImageIcon, X, Check, Loader2 } from 'lucide-react';
 import { uploadImageFile } from '../services/api';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 import './ImageUploadField.css';
 
 export default function ImageUploadField({ label = 'IMAGE', value = '', onChange, placeholder = 'https://...' }) {
@@ -13,6 +14,10 @@ export default function ImageUploadField({ label = 'IMAGE', value = '', onChange
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file (JPEG, PNG, WebP).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Image file size must be 5MB or smaller.');
       return;
     }
 
@@ -126,14 +131,14 @@ export default function ImageUploadField({ label = 'IMAGE', value = '', onChange
       {/* Live Thumbnail Preview & Remove Widget */}
       {value && (
         <div className="qnox-image-preview-box">
-          <img src={value} alt="Preview" className="qnox-preview-thumb" onError={(e) => { e.target.style.display = 'none'; }} />
+          <img src={resolveMediaUrl(value)} alt="Preview" className="qnox-preview-thumb" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <div className="flex-1 min-w-0">
             <div className="text-[10px] text-[#c5a880] tracking-widest uppercase font-bold flex items-center space-x-1">
               <Check className="w-3 h-3 text-emerald-400" />
               <span>IMAGE ATTACHED</span>
             </div>
             <div className="text-[11px] text-neutral-400 truncate font-mono mt-0.5">
-              {value.startsWith('data:') ? 'Local file uploaded & ready' : value}
+              {value.startsWith('data:') ? 'Local file uploaded & ready' : resolveMediaUrl(value)}
             </div>
           </div>
           <button

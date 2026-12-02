@@ -15,6 +15,9 @@ node_modules/
 dist/
 build/
 
+# Migration backups
+backend/scripts/backups/
+
 # Logs
 *.log
 npm-debug.log*

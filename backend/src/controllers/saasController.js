@@ -34,6 +34,7 @@ const {
   mergeWebsiteDraft,
 } = require('../services/saasService');
 const { checkAndProcessSaaSSubscriptions } = require('../services/cronService');
+const { normalizeMediaUrl } = require('../services/storageService');
 
 // Clean subdomain generator (e.g. "Iron House" -> "ironhouse" => ironhouse.qnox.com)
 const ensureCleanSubdomain = async (gymName, excludeId = null) => {
@@ -3061,16 +3062,18 @@ exports.customizeBranchWebsite = async (req, res, next) => {
     if (displayName !== undefined) draftUpdates.displayName = String(displayName).trim();
     if (tagline !== undefined) draftUpdates.tagline = tagline;
     if (description !== undefined) draftUpdates.description = description;
-    if (logo !== undefined) draftUpdates.logo = logo;
+    if (logo !== undefined) draftUpdates.logo = normalizeMediaUrl(logo, req);
     if (heroImage !== undefined) {
-      draftUpdates.heroImage = heroImage;
-      draftUpdates.media = { ...(branch.media || {}), heroImage };
+      const normalizedHero = normalizeMediaUrl(heroImage, req);
+      draftUpdates.heroImage = normalizedHero;
+      draftUpdates.media = { ...(branch.media || {}), heroImage: normalizedHero };
     }
     if (Array.isArray(gallery)) {
-      draftUpdates.gallery = gallery;
+      const normalizedGallery = gallery.map((item) => normalizeMediaUrl(item, req));
+      draftUpdates.gallery = normalizedGallery;
       draftUpdates.media = {
         ...(draftUpdates.media || branch.media || {}),
-        interiorGallery: gallery,
+        interiorGallery: normalizedGallery,
       };
     }
     if (Array.isArray(amenities)) draftUpdates.amenities = amenities;
@@ -3314,7 +3317,7 @@ exports.createTenantPlan = async (req, res, next) => {
           ? cleanBenefits
           : ['Full Strength & Cardio Floor Access', 'Locker & Shower Suite', 'Biometric QR Check-in'],
       tag: typeof tag === 'string' ? tag.trim() : '',
-      image: typeof image === 'string' ? image.trim() : '',
+      image: typeof image === 'string' ? normalizeMediaUrl(image.trim(), req) : '',
       isPopular: Boolean(isPopular),
       organization: orgId,
       branch: resolvedBranchId || undefined,
@@ -3380,7 +3383,7 @@ exports.updateTenantPlan = async (req, res, next) => {
       plan.description = String(description).trim() || `Full access membership under ${plan.name}.`;
     }
     if (tag !== undefined) plan.tag = typeof tag === 'string' ? tag.trim() : '';
-    if (image !== undefined) plan.image = typeof image === 'string' ? image.trim() : '';
+    if (image !== undefined) plan.image = typeof image === 'string' ? normalizeMediaUrl(image.trim(), req) : '';
     if (isPopular !== undefined) plan.isPopular = Boolean(isPopular);
     if (isActive !== undefined) plan.isActive = Boolean(isActive);
     if (Array.isArray(benefits)) {

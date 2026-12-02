@@ -1,4 +1,6 @@
 // Smart API_BASE resolver for Production (Vercel -> Render) & Localhost
+import { resolveMediaUrl } from '../utils/mediaUrl';
+
 const getApiBase = () => {
   // 1. Explicit Vite Environment Variable (e.g. VITE_API_URL configured on Vercel)
   if (import.meta.env.VITE_API_URL) {
@@ -1089,6 +1091,9 @@ export const uploadImageFile = async (file) => {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Image upload failed');
+  if (data.data?.url) {
+    data.data.url = resolveMediaUrl(data.data.url);
+  }
   return data.data;
 };
 

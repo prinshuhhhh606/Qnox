@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MapPin, Clock, ArrowUpRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { resolveMediaUrl, handleMediaError, DEFAULT_GYM_HERO_FALLBACK } from '../utils/mediaUrl';
 import './ClubsSection.css';
 
 export default function ClubsSection({ clubs = [], onOpenTourModal }) {
@@ -166,8 +167,9 @@ export default function ClubsSection({ clubs = [], onOpenTourModal }) {
                 {/* Image Container with Luxury Zoom */}
                 <div className="relative aspect-[16/11] overflow-hidden bg-neutral-900">
                   <img
-                    src={club.heroImage}
+                    src={resolveMediaUrl(club.heroImage, DEFAULT_GYM_HERO_FALLBACK)}
                     alt={club.name}
+                    onError={(e) => handleMediaError(e, DEFAULT_GYM_HERO_FALLBACK)}
                     className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 pointer-events-none"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0a] via-black/30 to-transparent" />

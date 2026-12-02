@@ -21,6 +21,7 @@ import {
 } from '../services/api';
 import ReceiptModal from './ReceiptModal';
 import AiWorkoutModule from './WorkoutModule/AiWorkoutModule';
+import { resolveMediaUrl, handleMediaError } from '../utils/mediaUrl';
 import './MemberPortalModal.css';
 
 export default function MemberPortalModal({ isOpen, onClose, user, onRenewMembership, onShowToast }) {
@@ -375,7 +376,12 @@ export default function MemberPortalModal({ isOpen, onClose, user, onRenewMember
                 title="Click to upload profile photo from computer"
               >
                 {user.avatar ? (
-                  <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
+                  <img
+                    src={resolveMediaUrl(user.avatar)}
+                    alt={user.name}
+                    onError={(e) => handleMediaError(e)}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   user.name.charAt(0)
                 )}

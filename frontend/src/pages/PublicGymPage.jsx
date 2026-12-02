@@ -8,6 +8,7 @@ import {
 import { fetchGymPublicProfile, submitTourInquiry } from '../services/api';
 import { useNotifications } from '../hooks/useNotifications';
 import { getTenantSubdomain } from '../utils/tenantDomain';
+import { resolveMediaUrl, handleMediaError, DEFAULT_GYM_HERO_FALLBACK } from '../utils/mediaUrl';
 
 export default function PublicGymPage({ identifierOverride = null }) {
   const { identifier } = useParams();
@@ -212,11 +213,12 @@ export default function PublicGymPage({ identifierOverride = null }) {
   const showTimetable = gym.websiteTheme?.showTimetable !== false;
   const showPlans = gym.websiteTheme?.showPlans !== false;
 
-  const gymImage =
-    gym.heroImage ||
-    gym.media?.heroImage ||
-    gym.imageUrl ||
-    'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=80&w=1470&auto=format&fit=crop';
+  const gymImage = resolveMediaUrl(
+    gym.heroImage || gym.media?.heroImage || gym.imageUrl,
+    DEFAULT_GYM_HERO_FALLBACK
+  );
+
+  const gymLogo = resolveMediaUrl(gym.logo);
 
   const galleryImages = Array.from(
     new Set(
@@ -225,7 +227,10 @@ export default function PublicGymPage({ identifierOverride = null }) {
         ...(Array.isArray(gym.media?.interiorGallery) ? gym.media.interiorGallery : []),
         ...(Array.isArray(gym.media?.equipmentImages) ? gym.media.equipmentImages : []),
         ...(Array.isArray(gym.media?.exteriorImages) ? gym.media.exteriorImages : []),
-      ].filter(Boolean)
+      ]
+        .filter(Boolean)
+        .map((url) => resolveMediaUrl(url))
+        .filter(Boolean)
     )
   );
 
@@ -313,6 +318,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
           <img
             src={gymImage}
             alt={gym.displayName || gym.name}
+            onError={(e) => handleMediaError(e, DEFAULT_GYM_HERO_FALLBACK)}
             className="w-full h-full object-cover opacity-35 filter brightness-75 scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-[#050505]/70 to-black/50" />
@@ -363,10 +369,11 @@ export default function PublicGymPage({ identifierOverride = null }) {
           </div>
 
           <div className="space-y-3">
-            {gym.logo && (
+            {gymLogo && (
               <img
-                src={gym.logo}
+                src={gymLogo}
                 alt={`${gym.displayName || gym.name} Logo`}
+                onError={(e) => handleMediaError(e)}
                 className="h-14 w-auto max-w-[180px] object-contain bg-black/70 p-2 border mb-2"
                 style={{ borderColor: `${accentColor}66` }}
               />
@@ -511,6 +518,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
                 <img
                   src={imgUrl}
                   alt={`${gym.name} Gallery ${idx + 1}`}
+                  onError={(e) => handleMediaError(e, DEFAULT_GYM_HERO_FALLBACK)}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
@@ -544,7 +552,12 @@ export default function PublicGymPage({ identifierOverride = null }) {
                       style={{ borderColor: `${accentColor}66` }}
                     >
                       {t.photo ? (
-                        <img src={t.photo} alt={t.name} className="w-full h-full object-cover" />
+                        <img
+                          src={resolveMediaUrl(t.photo)}
+                          alt={t.name}
+                          onError={(e) => handleMediaError(e)}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center font-serif text-xl bg-[#121212]" style={{ color: accentColor }}>
                           {t.name?.charAt(0) || 'C'}
@@ -691,7 +704,12 @@ export default function PublicGymPage({ identifierOverride = null }) {
                     <div>
                       {tier.image && (
                         <div className="mb-5 h-40 w-full overflow-hidden border border-white/10 bg-black">
-                          <img src={tier.image} alt={tier.name} className="w-full h-full object-cover" />
+                          <img
+                            src={resolveMediaUrl(tier.image)}
+                            alt={tier.name}
+                            onError={(e) => handleMediaError(e)}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
                       )}
                       <span className="text-[10px] tracking-[0.25em] font-mono uppercase block mb-2" style={{ color: accentColor }}>

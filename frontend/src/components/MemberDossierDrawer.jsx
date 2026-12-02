@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import ImageUploadField from './ImageUploadField';
 import AssignResidencyModal from './AssignResidencyModal';
+import { resolveMediaUrl, handleMediaError } from '../utils/mediaUrl';
 import {
   fetchMemberDossier,
   updateMemberProfile,
@@ -408,7 +409,12 @@ export default function MemberDossierDrawer({ memberId, initialMember, onClose, 
           <div className="flex items-center gap-4">
             <div className="relative w-14 h-14 rounded-full bg-neutral-900 border border-[#c5a880]/30 overflow-hidden flex-shrink-0 flex items-center justify-center">
               {member?.avatar ? (
-                <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
+                <img
+                  src={resolveMediaUrl(member.avatar)}
+                  alt={member.name}
+                  onError={(e) => handleMediaError(e)}
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <span className="font-serif text-lg text-[#c5a880]">
                   {member?.name?.charAt(0) || 'M'}
@@ -1213,8 +1219,9 @@ export default function MemberDossierDrawer({ memberId, initialMember, onClose, 
                               {fit.photos.map((p, idx) => (
                                 <img
                                   key={idx}
-                                  src={p}
+                                  src={resolveMediaUrl(p)}
                                   alt="progress"
+                                  onError={(e) => handleMediaError(e)}
                                   className="w-16 h-16 object-cover border border-white/20"
                                 />
                               ))}

@@ -54,6 +54,7 @@ import QnoxMockCheckoutModal from '../components/QnoxMockCheckoutModal';
 import ImageUploadField from '../components/ImageUploadField';
 import MultiImageUploadField, { parseImageUrlList } from '../components/MultiImageUploadField';
 import APP_CONFIG from '../config/appConfig';
+import { resolveMediaUrl, handleMediaError, DEFAULT_GYM_HERO_FALLBACK } from '../utils/mediaUrl';
 
 export default function GymOwnerDashboardPage() {
   const { currentUser, logout } = useAuth();
@@ -1745,8 +1746,9 @@ export default function GymOwnerDashboardPage() {
                       <div>
                         <div className="h-44 bg-neutral-900 relative overflow-hidden">
                           <img
-                            src={b.heroImage || 'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=800&q=80'}
+                            src={resolveMediaUrl(b.heroImage, DEFAULT_GYM_HERO_FALLBACK)}
                             alt={b.name}
+                            onError={(e) => handleMediaError(e, DEFAULT_GYM_HERO_FALLBACK)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                           <div className="absolute top-3 left-3 px-2 py-0.5 bg-black/80 border border-neutral-700 text-[10px] font-mono text-[#c5a880] font-bold">
@@ -2194,7 +2196,12 @@ export default function GymOwnerDashboardPage() {
                         >
                           <div className="relative h-44 bg-neutral-900 overflow-hidden">
                             {websiteForm.heroImage ? (
-                              <img src={websiteForm.heroImage} alt="Hero Preview" className="w-full h-full object-cover opacity-55" />
+                              <img
+                                src={resolveMediaUrl(websiteForm.heroImage, DEFAULT_GYM_HERO_FALLBACK)}
+                                alt="Hero Preview"
+                                onError={(e) => handleMediaError(e, DEFAULT_GYM_HERO_FALLBACK)}
+                                className="w-full h-full object-cover opacity-55"
+                              />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-neutral-600 text-[11px]">
                                 Upload a Hero Banner to preview background visual
@@ -2205,8 +2212,9 @@ export default function GymOwnerDashboardPage() {
                               <div className="flex items-center space-x-3">
                                 {websiteForm.logo && (
                                   <img
-                                    src={websiteForm.logo}
+                                    src={resolveMediaUrl(websiteForm.logo)}
                                     alt="Logo"
+                                    onError={(e) => handleMediaError(e)}
                                     className="w-11 h-11 object-contain bg-black/80 p-1 border"
                                     style={{ borderColor: websiteForm.accentColor || '#c5a880' }}
                                   />
@@ -2563,7 +2571,12 @@ export default function GymOwnerDashboardPage() {
                       <div>
                         {tp.image && (
                           <div className="mb-4 h-32 w-full overflow-hidden border border-neutral-800 bg-black">
-                            <img src={tp.image} alt={tp.name} className="w-full h-full object-cover" />
+                            <img
+                              src={resolveMediaUrl(tp.image)}
+                              alt={tp.name}
+                              onError={(e) => handleMediaError(e)}
+                              className="w-full h-full object-cover"
+                            />
                           </div>
                         )}
                         <div className="flex justify-between items-start gap-2">
@@ -2677,8 +2690,9 @@ export default function GymOwnerDashboardPage() {
                     <div className="space-y-4">
                       <div className="flex items-start space-x-3.5">
                         <img
-                          src={t.photo || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'}
+                          src={resolveMediaUrl(t.photo, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80')}
                           alt={t.name}
+                          onError={(e) => handleMediaError(e, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80')}
                           className="w-14 h-14 rounded-full object-cover border border-[#c5a880]/30 shrink-0"
                         />
                         <div className="truncate">

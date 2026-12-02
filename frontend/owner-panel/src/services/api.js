@@ -1,5 +1,7 @@
 // QNOX Partner Suite (owner-panel) Multi-Tenant API Client
 // Connects standalone Gym Owner app (owner.qnox.com) to QNOX Multi-Tenant Backend
+import { resolveMediaUrl } from '../utils/mediaUrl';
+
 const getApiBase = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
@@ -597,5 +599,8 @@ export const uploadImageFile = async (file) => {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Image upload failed');
+  if (data.data?.url) {
+    data.data.url = resolveMediaUrl(data.data.url);
+  }
   return data.data;
 };
