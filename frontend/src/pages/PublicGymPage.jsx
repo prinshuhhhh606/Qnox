@@ -10,8 +10,8 @@ import { useNotifications } from '../hooks/useNotifications';
 import { getTenantSubdomain } from '../utils/tenantDomain';
 import { resolveMediaUrl, handleMediaError, DEFAULT_GYM_HERO_FALLBACK } from '../utils/mediaUrl';
 
-export default function PublicGymPage({ identifierOverride = null }) {
-  const { identifier } = useParams();
+export default function PublicGymPage({ identifierOverride = null, page = null }) {
+  const { identifier, section } = useParams();
   const resolvedIdentifier = identifierOverride || identifier || getTenantSubdomain();
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -22,6 +22,12 @@ export default function PublicGymPage({ identifierOverride = null }) {
   const { showToast } = useNotifications();
   const outletContext = useOutletContext() || {};
   const { onOpenTourModal, onSelectPlanForCheckout } = outletContext;
+  const activePage = page || section || 'all';
+  const isPageVisible = (pageName) => activePage === 'all' || activePage === pageName;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activePage]);
 
   const [loading, setLoading] = useState(true);
   const [gym, setGym] = useState(null);
@@ -279,40 +285,21 @@ export default function PublicGymPage({ identifierOverride = null }) {
         </div>
       )}
 
-      {/* STICKY IN-SITE NAVIGATION BAR */}
-      <nav className="sticky top-16 z-30 bg-black/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between gap-4 overflow-x-auto font-mono text-[11px] uppercase tracking-wider">
-          <div className="flex items-center space-x-5 shrink-0">
-            <button onClick={() => scrollToSection('home')} className="hover:text-white text-neutral-300 transition cursor-pointer">Home</button>
-            <button onClick={() => scrollToSection('about')} className="hover:text-white text-neutral-300 transition cursor-pointer">About Us</button>
-            {showFacilities && (
-              <button onClick={() => scrollToSection('facilities')} className="hover:text-white text-neutral-300 transition cursor-pointer">Facilities</button>
-            )}
-            {showGallery && galleryImages.length > 0 && (
-              <button onClick={() => scrollToSection('gallery')} className="hover:text-white text-neutral-300 transition cursor-pointer">Gallery</button>
-            )}
-            {showTrainers && (
-              <button onClick={() => scrollToSection('trainers')} className="hover:text-white text-neutral-300 transition cursor-pointer">Trainers</button>
-            )}
-            {showTimetable && (
-              <button onClick={() => scrollToSection('timetable')} className="hover:text-white text-neutral-300 transition cursor-pointer">Timetable</button>
-            )}
-            {showPlans && (
-              <button onClick={() => scrollToSection('residency-plans')} className="hover:text-white text-neutral-300 transition cursor-pointer">Membership</button>
-            )}
-            <button onClick={() => scrollToSection('contact')} className="hover:text-white text-neutral-300 transition cursor-pointer">Contact Us</button>
+      {activePage === 'all' && (
+        <nav className="sticky top-16 z-30 bg-black/90 backdrop-blur-md border-b border-white/10">
+          <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between gap-4 overflow-x-auto font-mono text-[11px] uppercase tracking-wider">
+            <div className="flex items-center space-x-5 shrink-0">
+              {showGallery && galleryImages.length > 0 && (
+                <button onClick={() => scrollToSection('gallery')} className="hover:text-white text-neutral-300 transition cursor-pointer">Gallery</button>
+              )}
+            </div>
           </div>
-          <button
-            onClick={() => scrollToSection('residency-plans')}
-            className="px-4 py-1.5 text-black font-bold shrink-0 cursor-pointer transition hover:opacity-90"
-            style={{ backgroundColor: accentColor }}
-          >
-            Join Now
-          </button>
-        </div>
-      </nav>
+        </nav>
+      )}
 
       {/* 1. HOME / HERO SECTION */}
+      {isPageVisible('sanctuary') && (
+        <>
       <section id="home" className="relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
@@ -472,9 +459,11 @@ export default function PublicGymPage({ identifierOverride = null }) {
           </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* 3. FACILITIES SECTION */}
-      {showFacilities && (
+      {showFacilities && isPageVisible('facilities') && (
         <section id="facilities" className="max-w-6xl mx-auto px-6 py-14 border-b border-white/10">
           <div className="mb-8">
             <span className="text-[10px] font-mono tracking-widest uppercase block mb-1" style={{ color: accentColor }}>
@@ -501,7 +490,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
       )}
 
       {/* 4. GALLERY SECTION */}
-      {showGallery && galleryImages.length > 0 && (
+      {showGallery && galleryImages.length > 0 && isPageVisible('gallery') && (
         <section id="gallery" className="max-w-6xl mx-auto px-6 py-14 border-b border-white/10">
           <div className="mb-8 flex items-center justify-between">
             <div>
@@ -528,7 +517,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
       )}
 
       {/* 5. COACHES & TRAINERS SECTION */}
-      {showTrainers && (
+      {showTrainers && isPageVisible('trainers') && (
         <section id="trainers" className="max-w-6xl mx-auto px-6 py-14 border-b border-white/10">
           <div className="mb-8">
             <span className="text-[10px] font-mono tracking-widest uppercase block mb-1" style={{ color: accentColor }}>
@@ -599,7 +588,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
       )}
 
       {/* 6. TIMETABLE / SCHEDULE SECTION */}
-      {showTimetable && (
+      {showTimetable && isPageVisible('timetable') && (
         <section id="timetable" className="max-w-6xl mx-auto px-6 py-14 border-b border-white/10">
           <div className="mb-8 flex items-center justify-between">
             <div>
@@ -642,7 +631,7 @@ export default function PublicGymPage({ identifierOverride = null }) {
       )}
 
       {/* 7. MEMBERSHIP TIERS SECTION */}
-      {showPlans && (
+      {showPlans && isPageVisible('membership') && (
         <section id="residency-plans" className="max-w-6xl mx-auto px-6 py-16">
           <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
             <span className="text-[10px] font-mono tracking-widest uppercase block" style={{ color: accentColor }}>
@@ -788,7 +777,8 @@ export default function PublicGymPage({ identifierOverride = null }) {
       )}
 
       {/* 8. CONTACT US & ENQUIRY SECTION */}
-      <section id="contact" className="max-w-6xl mx-auto px-6 py-16 border-t border-white/10">
+      {isPageVisible('location') && (
+        <section id="contact" className="max-w-6xl mx-auto px-6 py-16 border-t border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">
           <div className="space-y-6">
             <div>
@@ -945,7 +935,8 @@ export default function PublicGymPage({ identifierOverride = null }) {
             </form>
           </div>
         </div>
-      </section>
+        </section>
+      )}
 
       <footer className="max-w-6xl mx-auto px-6 pt-12 border-t border-white/10 text-center font-mono text-xs text-neutral-500 space-y-2">
         <p>{gym.displayName || gym.name} &bull; {gym.address || gym.location}</p>

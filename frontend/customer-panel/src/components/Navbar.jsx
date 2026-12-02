@@ -126,12 +126,15 @@ export default function Navbar({
 
   // Dedicated in-page anchor links for Gym Owner visitor page
   const gymVisitorLinks = [
-    { label: 'Sanctuary', href: '#hero' },
-    { label: 'Facilities', href: '#facilities' },
-    { label: 'Coaches', href: '#trainers' },
-    { label: 'Memberships', href: '#residency-plans' },
-    { label: 'Location & Hours', href: '#location' },
+    { label: 'Facilities', path: 'facilities' },
+    { label: 'Memberships', path: 'membership' },
+    { label: 'Timetable', path: 'timetable' },
+    { label: 'Sanctuary', path: 'sanctuary' },
+    { label: 'Trainers', path: 'trainers' },
+    { label: 'Location & Hours', path: 'location' },
   ];
+  const gymPathMatch = location.pathname.match(/^\/(gym|club)\/([^/]+)/);
+  const gymVisitorBasePath = gymPathMatch ? `/${gymPathMatch[1]}/${gymPathMatch[2]}` : '';
 
   const isAdmin = currentUser && ['Admin', 'Super Admin'].includes(currentUser.role);
   const isTrainer = currentUser?.role === 'Trainer';
@@ -195,13 +198,13 @@ export default function Navbar({
           <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8 flex-shrink-0" aria-label="Primary Navigation">
             {isGymOwnerVisitorPage ? (
               gymVisitorLinks.map((link) => (
-                <a
+                <Link
                   key={link.label}
-                  href={link.href}
+                  to={`${gymVisitorBasePath}/${link.path}`}
                   className="qnox-nav-link text-[11px] xl:text-[12px] tracking-[0.16em] uppercase pb-1 border-b-2 border-transparent text-neutral-300 hover:text-[#c5a880] hover:border-[#c5a880]/50 transition-all font-medium cursor-pointer"
                 >
                   {link.label}
-                </a>
+                </Link>
               ))
             ) : (
               <>
@@ -433,16 +436,6 @@ export default function Navbar({
                   </div>
                 )}
 
-                {/* If on Gym Owner page, show a direct Join button */}
-                {isGymOwnerVisitorPage && (
-                  <a
-                    href="#residency-plans"
-                    className="px-4 py-2 bg-[#c5a880] hover:bg-white text-black text-[11px] font-mono tracking-wider uppercase font-bold transition flex items-center space-x-1.5 shadow-md"
-                  >
-                    <span>JOIN RESIDENCY</span>
-                  </a>
-                )}
-
                 {/* 2. SIGN IN (Separate, Directly Accessible, No Dropdown) */}
                 <button
                   type="button"
@@ -506,9 +499,9 @@ export default function Navbar({
           <nav className="flex flex-col space-y-4">
             {isGymOwnerVisitorPage ? (
               gymVisitorLinks.map((link, idx) => (
-                <a
+                <Link
                   key={link.label}
-                  href={link.href}
+                  to={`${gymVisitorBasePath}/${link.path}`}
                   onClick={() => setMobileMenuOpen(false)}
                   className="text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 text-neutral-300 hover:text-[#c5a880]"
                 >
@@ -516,7 +509,7 @@ export default function Navbar({
                   <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
                     0{idx + 1}
                   </span>
-                </a>
+                </Link>
               ))
             ) : (
               <>

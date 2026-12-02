@@ -6,7 +6,6 @@ import TourModal from '../components/TourModal';
 import AuthModal from '../components/AuthModal';
 import PaymentCheckoutModal from '../components/PaymentCheckoutModal';
 import MemberPortalModal from '../components/MemberPortalModal';
-import GymOwnerRegisterModal from '../components/GymOwnerRegisterModal';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 import { getTenantSubdomain, navigateToOwnerPortal } from '../utils/tenantDomain';
@@ -25,7 +24,8 @@ export default function PublicLayout() {
   // Strict Tenant Isolation Guard: Gym visitor cannot access Super Admin visitor website
   useEffect(() => {
     if (tenantSubdomain) {
-      if (location.pathname !== '/') {
+      const tenantPagePaths = ['/facilities', '/gallery', '/membership', '/timetable', '/trainers', '/sanctuary', '/location'];
+      if (location.pathname !== '/' && !tenantPagePaths.includes(location.pathname)) {
         navigate('/', { replace: true });
       }
       return;
@@ -58,7 +58,6 @@ export default function PublicLayout() {
   const [isMemberPortalOpen, setIsMemberPortalOpen] = useState(false);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState(null);
-  const [isGymOwnerRegisterOpen, setIsGymOwnerRegisterOpen] = useState(false);
 
   const handleOpenTourModal = (clubName = '', tierName = '') => {
     setSelectedClubForTour(clubName);
@@ -92,13 +91,13 @@ export default function PublicLayout() {
         onOpenMemberPortal={() => setIsMemberPortalOpen(true)}
         onOpenAdmin={handleOpenAdmin}
         onLogout={handleLogout}
-        onOpenGymOwnerRegister={() => {
+        onOpenGymOwnerRegister={!isGymVisitor ? () => {
           navigateToOwnerPortal({
             targetPath: '/register',
             fallbackNavigate: navigate,
             fallbackPath: '/gym-owner/register',
           });
-        }}
+        } : undefined}
       />
 
       <main className="flex-grow">
@@ -134,13 +133,13 @@ export default function PublicLayout() {
         isOpen={isAuthModalOpen}
         initialRole={authModalRole}
         onClose={() => setIsAuthModalOpen(false)}
-        onOpenGymOwnerRegister={() => {
+        onOpenGymOwnerRegister={!isGymVisitor ? () => {
           navigateToOwnerPortal({
             targetPath: '/register',
             fallbackNavigate: navigate,
             fallbackPath: '/gym-owner/register',
           });
-        }}
+        } : undefined}
         onAuthSuccess={(user) => {
           if (setCurrentUser) {
             setCurrentUser(user);
@@ -229,16 +228,6 @@ export default function PublicLayout() {
           onShowToast={showToast}
         />
       )}
-
-      {/* Gym Owner SaaS Onboarding & Registration Modal */}
-      <GymOwnerRegisterModal
-        isOpen={isGymOwnerRegisterOpen}
-        onClose={() => setIsGymOwnerRegisterOpen(false)}
-        onShowToast={showToast}
-        onAuthSuccess={(user) => {
-          if (setCurrentUser) setCurrentUser(user);
-        }}
-      />
     </div>
   );
 }

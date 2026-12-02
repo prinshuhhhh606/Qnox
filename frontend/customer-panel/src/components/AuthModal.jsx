@@ -215,7 +215,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, onShowToast,
         )}
 
         {/* Informative notice for Gym Owners wanting to register */}
-        {authRole === 'owner' && (
+        {authRole === 'owner' && onOpenGymOwnerRegister && (
           <div className="mb-6 p-3 bg-[#c5a880]/10 border border-[#c5a880]/30 rounded text-xs text-neutral-300 flex items-center justify-between">
             <div>
               <span className="text-[#c5a880] font-semibold block">Need Partnership Approval?</span>

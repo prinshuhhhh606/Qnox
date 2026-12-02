@@ -37,6 +37,9 @@ import GymOwnerRegisterPage from '../pages/GymOwnerRegisterPage';
 
 export default function AppRoutes() {
   const tenantSubdomain = getTenantSubdomain();
+  const activeGymVisitor = typeof window !== 'undefined' &&
+    Boolean(window.sessionStorage.getItem('qnox_visitor_active_gym'));
+  const isTenantVisitor = Boolean(tenantSubdomain) || activeGymVisitor;
 
   return (
     <Routes>
@@ -48,14 +51,20 @@ export default function AppRoutes() {
         />
         <Route path="/clubs" element={<ClubsPage />} />
         <Route path="/sanctuaries" element={<SanctuariesPage />} />
-        <Route path="/membership" element={<MembershipPage />} />
-        <Route path="/timetable" element={<TimetablePage />} />
-        <Route path="/trainers" element={<TrainersPage />} />
+        <Route path="/membership" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="membership" /> : <MembershipPage />} />
+        <Route path="/timetable" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="timetable" /> : <TimetablePage />} />
+        <Route path="/trainers" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="trainers" /> : <TrainersPage />} />
+        <Route path="/facilities" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="facilities" /> : <Navigate to="/" replace />} />
+        <Route path="/gallery" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="gallery" /> : <Navigate to="/" replace />} />
+        <Route path="/sanctuary" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="sanctuary" /> : <Navigate to="/" replace />} />
+        <Route path="/location" element={tenantSubdomain ? <PublicGymPage identifierOverride={tenantSubdomain} page="location" /> : <Navigate to="/" replace />} />
         <Route path="/press" element={<PressPage />} />
         <Route path="/join-as-trainer" element={<JoinAsTrainerPage />} />
         <Route path="/trainer/application-status" element={<ApplicationStatusPage />} />
         <Route path="/gym/:identifier" element={<PublicGymPage />} />
+        <Route path="/gym/:identifier/:section" element={<PublicGymPage />} />
         <Route path="/club/:identifier" element={<PublicGymPage />} />
+        <Route path="/club/:identifier/:section" element={<PublicGymPage />} />
       </Route>
 
       {/* 2. CUSTOMER PANEL (Protected) */}
@@ -109,7 +118,10 @@ export default function AppRoutes() {
 
       {/* Public Onboarding with Pre-Approval Invitation Token */}
       <Route path="/onboard" element={<GymOwnerOnboardPage />} />
-      <Route path="/gym-owner/register" element={<GymOwnerRegisterPage />} />
+      <Route
+        path="/gym-owner/register"
+        element={isTenantVisitor ? <Navigate to="/" replace /> : <GymOwnerRegisterPage />}
+      />
       <Route path="/gym-owner/onboard" element={<GymOwnerOnboardPage />} />
 
       {/* 5. GYM OWNER PANEL (Protected SaaS Partner Suite) */}
