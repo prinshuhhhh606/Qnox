@@ -58,6 +58,10 @@ const allowedOrigins = Array.from(
     'https://owner.qnox.com',
     'https://owner.qnoxgym.com',
     'https://qnox.onrender.com',
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'ionic://localhost',
     'http://localhost:3000',
     'http://localhost:3001',
     'http://localhost:3002',
@@ -77,7 +81,7 @@ const isOriginPermitted = (origin) => {
   if (allowedOrigins.includes(origin)) return true;
   try {
     const { hostname, protocol } = new URL(origin);
-    if (!['https:', 'http:'].includes(protocol)) return false;
+    if (!['https:', 'http:', 'capacitor:', 'ionic:'].includes(protocol)) return false;
     if (
       hostname === 'localhost' ||
       hostname === '127.0.0.1' ||

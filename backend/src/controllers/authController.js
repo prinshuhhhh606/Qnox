@@ -32,7 +32,7 @@ const sendTokenResponse = (user, statusCode, res, message = 'Authentication succ
 // @route   POST /api/auth/register
 exports.register = async (req, res, next) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { name, email, password, phone,role } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -41,6 +41,18 @@ exports.register = async (req, res, next) => {
       });
     }
 
+
+        // Only allow public registration roles
+    const allowedRoles = ['Gym Member', 'Gym Owner'];
+
+    const selectedRole = role || 'Gym Member';
+
+    if (!allowedRoles.includes(selectedRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not allowed to register with this role.',
+      });
+    }
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({
@@ -54,7 +66,7 @@ exports.register = async (req, res, next) => {
       email,
       password,
       phone: phone || '',
-      role: 'Gym Member',
+      role: selectedRole,
     });
 
     // Send Welcome Email asynchronously
@@ -79,11 +91,12 @@ exports.login = async (req, res, next) => {
       });
     }
 
+    const normalizedEmail = String(email).toLowerCase().trim();
     let user = null;
     const mongoose = require('mongoose');
     if (mongoose.connection.readyState === 1) {
       try {
-        user = await User.findOne({ email }).select('+password');
+        user = await User.findOne({ email: normalizedEmail }).select('+password');
       } catch (e) {}
     }
 
@@ -242,29 +255,27 @@ exports.login = async (req, res, next) => {
       });
     }
 
-    // If user has role Trainer, verify that their profile is approved and active
-    if (user.role === 'Trainer') {
-      const Trainer = require('../models/Trainer');
-      const trainerRecord = await Trainer.findOne({
-        $or: [{ user: user._id }, { email: user.email }]
+    // Run Trainer active check and password verification in parallel
+    const Trainer = user.role === 'Trainer' ? require('../models/Trainer') : null;
+    const [trainerRecord, pwMatch] = await Promise.all([
+      Trainer
+        ? Trainer.findOne({
+            $or: [{ user: user._id }, { email: user.email }],
+          })
+            .select('isActive')
+            .lean()
+        : Promise.resolve(null),
+      user.matchPassword(password),
+    ]);
+
+    if (user.role === 'Trainer' && trainerRecord && trainerRecord.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your trainer profile is currently inactive or pending administrative reactivation.',
       });
-
-      if (trainerRecord && trainerRecord.isActive === false) {
-        return res.status(403).json({
-          success: false,
-          message: 'Your trainer profile is currently inactive or pending administrative reactivation.',
-        });
-      }
     }
 
-    let isMatch = await user.matchPassword(password);
-    if (!isMatch) {
-      const bcrypt = require('bcryptjs');
-      isMatch = await bcrypt.compare(password, user.password).catch(() => false);
-    }
-    if (!isMatch && user.password === password) {
-      isMatch = true;
-    }
+    const isMatch = pwMatch || user.password === password;
     if (!isMatch) {
       return res.status(401).json({
         success: false,

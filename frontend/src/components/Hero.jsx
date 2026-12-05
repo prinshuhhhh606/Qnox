@@ -4,7 +4,7 @@ import './Hero.css';
 
 export default function Hero({ onOpenTourModal }) {
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-28 pb-16 bg-[#050505]">
+    <section className="relative min-h-screen flex items-center justify-center overflow-x-clip pt-28 pb-16 bg-[#050505]">
       {/* Background Cinematic Atmosphere */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         {/* Main Banner Image with anti-hotlinking referrerPolicy and fallback */}

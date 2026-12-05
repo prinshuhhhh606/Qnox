@@ -248,9 +248,12 @@ export default function JoinAsTrainerPage({ onShowToast, onOpenTrainerLogin }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#e5e5e5] pt-24 pb-20">
+    <div
+      className="min-h-screen bg-[#050505] text-[#e5e5e5] pt-20 lg:pt-24 pb-20 overflow-x-hidden"
+      style={{ paddingTop: 'calc(72px + env(safe-area-inset-top, 0px))' }}
+    >
       {/* Cinematic Hero Section - Matching Sanctuary Pages */}
-      <section className="relative py-20 md:py-28 overflow-hidden border-b border-white/10">
+      <section className="relative py-14 sm:py-20 md:py-28 overflow-x-clip border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
             src="https://linkspaces.co.uk/wp-content/uploads/2024/05/gb-botanica-gym-link-spaces-slough.jpg"

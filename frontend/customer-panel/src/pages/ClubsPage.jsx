@@ -104,36 +104,6 @@ const defaultClubs = [
     status: 'OPEN',
   },
   {
-    name: 'QNOX Marylebone Mews',
-    slug: 'marylebone-mews',
-    location: 'Marylebone, London',
-    address: '14 Chiltern Street, London W1U 7PW',
-    phone: '+44 20 7946 0004',
-    email: 'marylebone@qnoxgym.com',
-    hours: 'Mon – Fri: 06:00 – 22:00 | Sat – Sun: 08:00 – 20:00',
-    tagline: 'Boutique Reformer Pilates Sanctum & Infrared Sauna Retreat',
-    description: 'An intimate sanctuary hidden in the cobblestone elegance of Chiltern Street. Dedicated entirely to classical Pilates reformer alignments, cedar infrared therapy, and biomechanical posture restoration.',
-    heroImage: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?q=80&w=1470&auto=format&fit=crop',
-    gallery: [
-      'https://images.unsplash.com/photo-1518611012118-696072aa579a?q=80&w=1470&auto=format&fit=crop',
-    ],
-    mapQuery: '14+Chiltern+Street+Marylebone+London+W1U+7PW',
-    features: {
-      pool: false,
-      altitudeChamber: false,
-      cryotherapy: true,
-      valetParking: false,
-    },
-    amenitiesList: [
-      'Custom Allegro 2 Matte Black Reformer Carriages',
-      '432Hz Ambient Sound-Bath Acoustic Studio',
-      'Private Infrared Detoxification Cocoon',
-      'Myofascial Alignment & Physiotherapy Suite',
-      'Organic Herbal Apothecary & Elixir Bar',
-    ],
-    status: 'OPEN',
-  },
-  {
     name: 'QNOX Chelsea Waterfront',
     slug: 'chelsea-waterfront',
     location: 'Chelsea, London',
@@ -254,15 +224,6 @@ export default function ClubsPage({ onOpenTourModal }) {
   const stopDragging = () => setIsDragging(false);
 
   useEffect(() => {
-    const timer = setTimeout(updateScrollMetrics, 120);
-    window.addEventListener('resize', updateScrollMetrics);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', updateScrollMetrics);
-    };
-  }, [filteredClubs, viewMode]);
-
-  useEffect(() => {
     const loadClubs = async () => {
       try {
         const data = await fetchClubs();
@@ -297,11 +258,20 @@ export default function ClubsPage({ onOpenTourModal }) {
       selectedFeature === 'ALL' || (club.features && club.features[selectedFeature]);
     const matchesSearch =
       !searchQuery ||
-      club.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      club.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      club.address.toLowerCase().includes(searchQuery.toLowerCase());
+      club.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      club.location?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      club.address?.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFeature && matchesSearch;
   });
+
+  useEffect(() => {
+    const timer = setTimeout(updateScrollMetrics, 120);
+    window.addEventListener('resize', updateScrollMetrics);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateScrollMetrics);
+    };
+  }, [filteredClubs, viewMode]);
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#e5e5e5] pt-24 pb-20">

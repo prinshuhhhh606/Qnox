@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Club = require('../models/Club');
+const Organization = require('../models/Organization');
+const User = require('../models/User');
 const { sampleClubs } = require('../seed/seedData');
 
 // In-memory cache fallback if Mongo is disconnected
@@ -65,32 +67,35 @@ exports.computeLiveStatus = computeLiveStatus;
 
 exports.getAllClubs = async (req, res, next) => {
   try {
-    const { includePartners } = req.query;
-
     if (mongoose.connection.readyState === 1) {
-      // QNOX Official Visitor Website shows strictly company-owned clubs only
-      let publicFilter = {
-        $or: [
-          { isCompanyOwned: true },
-          { gymType: 'Company-Owned' },
+      const [partnerOrganizationIds, gymOwnerIds] = await Promise.all([
+        Organization.distinct('_id', { type: 'SaaS-Partner' }),
+        User.distinct('_id', { role: 'Gym Owner' }),
+      ]);
+      const gymOwnerOrganizationIds = await Organization.distinct('_id', {
+        owner: { $in: gymOwnerIds },
+      });
+      const excludedOrganizationIds = [...new Set([
+        ...partnerOrganizationIds.map(String),
+        ...gymOwnerOrganizationIds.map(String),
+      ])];
+
+      // Exclude partner-owned branches even when their legacy ownership flags are incorrect.
+      const publicFilter = {
+        $and: [
+          {
+            $or: [
+              { isCompanyOwned: true },
+              { gymType: 'Company-Owned' },
+            ],
+          },
+          { gymType: { $nin: ['SaaS-Partner', 'All-Access-Partner'] } },
+          { organization: { $nin: excludedOrganizationIds } },
+          { gymOwnerId: { $nin: gymOwnerIds } },
+          { slug: { $ne: 'marylebone-mews' } },
         ],
         isActive: { $ne: false },
       };
-
-      if (includePartners === 'true') {
-        publicFilter = {
-          $or: [
-            { isCompanyOwned: true, isActive: { $ne: false } },
-            { gymType: 'Company-Owned', isActive: { $ne: false } },
-            {
-              verificationStatus: { $in: ['APPROVED', 'ACTIVE'] },
-              operationalStatus: 'ACTIVE',
-              publicationStatus: 'PUBLISHED',
-              isActive: { $ne: false },
-            },
-          ],
-        };
-      }
 
       const clubs = await Club.find(publicFilter).sort({ createdAt: 1 });
       if (clubs && clubs.length > 0) {
@@ -110,7 +115,13 @@ exports.getAllClubs = async (req, res, next) => {
     }
 
     const fallbackEnriched = inMemoryClubs
-      .filter((c) => c.isActive !== false)
+      .filter((c) =>
+        c.isActive !== false &&
+        c.gymType !== 'SaaS-Partner' &&
+        c.gymType !== 'All-Access-Partner' &&
+        c.slug !== 'marylebone-mews' &&
+        (c.isCompanyOwned === true || c.gymType === 'Company-Owned')
+      )
       .map((c) => ({
         ...c,
         liveStatus: computeLiveStatus(c),
@@ -124,7 +135,13 @@ exports.getAllClubs = async (req, res, next) => {
     });
   } catch (error) {
     const fallbackEnriched = inMemoryClubs
-      .filter((c) => c.isActive !== false)
+      .filter((c) =>
+        c.isActive !== false &&
+        c.gymType !== 'SaaS-Partner' &&
+        c.gymType !== 'All-Access-Partner' &&
+        c.slug !== 'marylebone-mews' &&
+        (c.isCompanyOwned === true || c.gymType === 'Company-Owned')
+      )
       .map((c) => ({
         ...c,
         liveStatus: computeLiveStatus(c),

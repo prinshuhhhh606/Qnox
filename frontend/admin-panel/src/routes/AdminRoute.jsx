@@ -3,14 +3,14 @@ import { Outlet } from 'react-router-dom';
 import { Shield, Lock, ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
-import { loginUser } from '../services/api';
+import { loginUser, logoutUser } from '../services/api';
 
 export default function AdminRoute({ children }) {
   const { currentUser, setCurrentUser, loading, isAdmin } = useAuth();
   const { showToast } = useNotifications();
 
-  const [email, setEmail] = useState('admin@qnoxgym.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -39,7 +39,9 @@ export default function AdminRoute({ children }) {
       const res = await loginUser({ email, password });
       if (res && res.user) {
         if (!['Admin', 'Super Admin'].includes(res.user.role)) {
-          setErrorMsg('Access denied: This account does not possess Executive Admin accreditation.');
+          logoutUser();
+          setCurrentUser(null);
+          setErrorMsg('Access denied: This account does not possess Executive Super Admin accreditation.');
           return;
         }
         setCurrentUser(res.user);
@@ -54,12 +56,6 @@ export default function AdminRoute({ children }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleFillSuperAdmin = () => {
-    setEmail('admin@qnoxgym.com');
-    setPassword('admin123');
-    setErrorMsg('');
   };
 
   return (
@@ -116,18 +112,6 @@ export default function AdminRoute({ children }) {
               placeholder="••••••••••••"
               className="w-full bg-[#121212] border border-white/10 p-3 text-white placeholder-neutral-600 focus:outline-none focus:border-[#c5a880] transition"
             />
-          </div>
-
-          {/* Quick-Fill Super Admin Badge */}
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handleFillSuperAdmin}
-              className="w-full py-2 px-3 bg-[#c5a880]/10 hover:bg-[#c5a880]/20 border border-[#c5a880]/30 text-[#c5a880] text-[11px] font-mono flex items-center justify-center gap-2 transition"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Use Master Super Admin Credentials</span>
-            </button>
           </div>
 
           <button

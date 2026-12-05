@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
-import { Dumbbell, Lock, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Outlet, Link } from 'react-router-dom';
+import { Dumbbell, Lock, ArrowRight } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
-import { loginUser } from '../services/api';
+import { loginUser, logoutUser } from '../services/api';
+import APP_CONFIG from '../config/appConfig';
 
 export default function TrainerRoute({ children }) {
   const { currentUser, setCurrentUser, loading, isTrainer } = useAuth();
@@ -38,6 +39,8 @@ export default function TrainerRoute({ children }) {
       const res = await loginUser({ email, password });
       if (res && res.user) {
         if (res.user.role !== 'Trainer') {
+          logoutUser();
+          setCurrentUser(null);
           setErrorMsg('Access denied: Account does not possess approved Master Trainer credentials.');
           return;
         }
@@ -56,8 +59,14 @@ export default function TrainerRoute({ children }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#f5f5f5] flex items-center justify-center p-4 selection:bg-[#c5a880] selection:text-black">
-      <div className="w-full max-w-md bg-[#090909] border border-[#c5a880]/30 shadow-2xl p-8 space-y-6 relative overflow-hidden">
+    <div
+      className="min-h-screen bg-[#050505] text-[#f5f5f5] flex items-center justify-center p-4 selection:bg-[#c5a880] selection:text-black"
+      style={{
+        paddingTop: 'calc(16px + env(safe-area-inset-top, 0px))',
+        paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+      }}
+    >
+      <div className="w-full max-w-md bg-[#090909] border border-[#c5a880]/30 shadow-2xl p-6 sm:p-8 space-y-6 relative overflow-hidden rounded-2xl">
         <div className="absolute top-0 right-0 w-32 h-32 bg-[#c5a880]/5 rounded-full blur-2xl pointer-events-none" />
 
         <div className="text-center space-y-2">
@@ -127,20 +136,19 @@ export default function TrainerRoute({ children }) {
           </button>
         </form>
 
-        <div className="text-center pt-2">
-          <a
-            href={
-              import.meta.env.VITE_VISITOR_APP_URL
-                ? `${import.meta.env.VITE_VISITOR_APP_URL.replace(/\/+$/, '')}/join-as-trainer`
-                : typeof window !== 'undefined' &&
-                  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-                ? 'http://localhost:3000/join-as-trainer'
-                : 'https://qnox.vercel.app/join-as-trainer'
-            }
-            className="text-[11px] text-[#c5a880] hover:underline"
+        <div className="text-center pt-2 space-y-2.5 border-t border-white/10">
+          <Link
+            to="/join-as-trainer"
+            className="block w-full py-2.5 px-3 rounded-xl bg-white/[0.04] border border-[#c5a880]/30 text-[11px] font-mono text-[#c5a880] hover:bg-[#c5a880]/10 transition"
           >
-            New Trainer? Submit Accreditation Application &rarr;
-          </a>
+            New Trainer? Register / Submit Application &rarr;
+          </Link>
+          <Link
+            to="/application-status"
+            className="inline-block text-[11px] font-mono text-neutral-400 hover:text-white transition"
+          >
+            Already Applied? Track Application Status &rarr;
+          </Link>
         </div>
       </div>
     </div>

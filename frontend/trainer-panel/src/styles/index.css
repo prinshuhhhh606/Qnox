@@ -28,6 +28,11 @@
 }
 
 /* Subtle dark texture background */
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   background-color: #050505;
   background-image: 

@@ -856,24 +856,25 @@ export default function AdminDashboard({ currentUser, onBackToSite, onLogout, on
       {/* Main Command Workspace */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#070707]">
         {/* Top Control Header */}
-        <header className="h-16 border-b border-white/10 px-6 sm:px-10 flex items-center justify-between bg-[#080808] sticky top-0 z-30">
-          <div className="flex items-center space-x-4">
+        <header className="h-16 border-b border-white/10 px-3 sm:px-10 flex items-center justify-between gap-2 bg-[#080808] sticky top-0 z-30">
+          <div className="flex items-center space-x-2 sm:space-x-4 min-w-0">
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-2 text-neutral-400 hover:text-white border border-white/10"
+              className="lg:hidden p-2 text-neutral-400 hover:text-white border border-white/10 shrink-0"
+              aria-label="Open Admin Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <div className="text-xs text-neutral-400 font-mono tracking-widest uppercase flex items-center space-x-2">
-                <span>COMMAND CENTER</span>
-                <span>&bull;</span>
-                <span className="text-[#c5a880]">{currentNav?.label || 'DASHBOARD'}</span>
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-xs text-neutral-400 font-mono tracking-widest uppercase flex items-center space-x-1.5 sm:space-x-2 min-w-0">
+                <span className="hidden sm:inline shrink-0">COMMAND CENTER</span>
+                <span className="hidden sm:inline shrink-0">&bull;</span>
+                <span className="text-[#c5a880] truncate">{currentNav?.label || 'DASHBOARD'}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
             {pendingTrainerAppsCount > 0 && (
               <button
                 onClick={() => setActiveTab('trainer-applications')}
@@ -903,7 +904,7 @@ export default function AdminDashboard({ currentUser, onBackToSite, onLogout, on
         </header>
 
         {/* Dashboard Dynamic Tab Content */}
-        <main className="flex-1 p-6 sm:p-10 max-w-7xl w-full mx-auto space-y-10">
+        <main className="flex-1 min-w-0 p-3.5 sm:p-10 max-w-7xl w-full mx-auto space-y-8 sm:space-y-10">
           {activeTab === 'overview' && (
             <OverviewTab
               stats={stats}

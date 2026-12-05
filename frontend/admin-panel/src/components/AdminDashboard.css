@@ -57,6 +57,7 @@
 
 .qnox-admin-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
 }
 
@@ -68,6 +69,7 @@
   text-transform: uppercase;
   padding: 11px 16px;
   text-align: left;
+  white-space: nowrap;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 

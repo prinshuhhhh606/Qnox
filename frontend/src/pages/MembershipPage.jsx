@@ -4,7 +4,7 @@ import {
   Check, Star, Shield, Crown, Sparkles, ArrowRight, HelpCircle,
   ChevronDown, ChevronUp, Lock, Zap, Clock, Building2, Users, MapPin, ShieldCheck
 } from 'lucide-react';
-import { fetchMembershipPlans, fetchClubs, startFreeTrial } from '../services/api';
+import { fetchMembershipPlans, startFreeTrial } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 
@@ -147,24 +147,12 @@ export default function MembershipPage(props) {
   const [trialLoading, setTrialLoading] = useState(false);
 
   // Separate Membership Scope: Company Flagship vs Partner Gym Residency
-  const [membershipScope, setMembershipScope] = useState('company'); // 'company' | 'partner'
-  const [partnerClubs, setPartnerClubs] = useState([]);
-  const [selectedPartnerClub, setSelectedPartnerClub] = useState(null);
-
   useEffect(() => {
     const loadAllData = async () => {
       try {
-        const [plansData, clubsData] = await Promise.allSettled([
-          fetchMembershipPlans(),
-          fetchClubs(),
-        ]);
+        const [plansData] = await Promise.allSettled([fetchMembershipPlans()]);
         if (plansData.status === 'fulfilled' && plansData.value?.length > 0) {
           setPlans(plansData.value);
-        }
-        if (clubsData.status === 'fulfilled' && clubsData.value?.length > 0) {
-          const partners = clubsData.value.filter((c) => !c.isCompanyOwned);
-          setPartnerClubs(partners);
-          if (partners.length > 0) setSelectedPartnerClub(partners[0]);
         }
       } catch (err) {
         console.warn('Using default membership tiers');
@@ -173,78 +161,8 @@ export default function MembershipPage(props) {
     loadAllData();
   }, []);
 
-  // Find DB seeded partner plans if available
-  const dbStandardPlan = plans.find((p) => p.code === 'PARTNER_STANDARD');
-  const dbVipPlan = plans.find((p) => p.code === 'PARTNER_VIP');
-
-  // Partner Gym Specific Residency Plans
-  const partnerTiers = [
-    {
-      _id: dbStandardPlan?._id || '6b0d547c4f793f237af305fb',
-      name: 'PARTNER STANDARD RESIDENCY',
-      code: 'PARTNER_STANDARD',
-      subtitle: `Dedicated Single Sanctuary Pass for ${selectedPartnerClub?.name || 'Local Partner Gym'}`,
-      description: `Complete, full-floor athletic access exclusively to ${selectedPartnerClub?.name || 'your local partner gym'}. Direct gym owner affiliation.`,
-      pricing: {
-        monthly: 1500,
-        quarterly: 4000,
-        halfYearly: 7000,
-        yearly: 12000,
-      },
-      benefits: [
-        `Unlimited daily access exclusively to ${selectedPartnerClub?.name || 'this gym'}`,
-        'Full cardio equipment, free weights & functional training floor',
-        'Digital QR Access Pass for express door turnstile check-in',
-        'Standard locker room and clean shower facilities',
-        '100% direct affiliation with local gym management',
-      ],
-      features: {
-        accessType: `Single Club (${selectedPartnerClub?.name || 'Local Partner Gym'})`,
-        poolAccess: false,
-        altitudeChamber: false,
-        cryotherapy: false,
-        valetParking: false,
-      },
-      isPopular: true,
-      tag: 'LOCAL GYM RESIDENCY',
-      isPartnerGym: true,
-    },
-    {
-      _id: dbVipPlan?._id || '6b0d547c4f793f237af305fc',
-      name: 'PARTNER VIP + PERSONAL COACHING',
-      code: 'PARTNER_VIP',
-      subtitle: 'Dedicated Access + 1-on-1 Certified Personal Trainer',
-      description: `High-impact private training and full facility access at ${selectedPartnerClub?.name || 'your local partner gym'}.`,
-      pricing: {
-        monthly: 3500,
-        quarterly: 9000,
-        halfYearly: 16000,
-        yearly: 28000,
-      },
-      benefits: [
-        `Unlimited daily access exclusively to ${selectedPartnerClub?.name || 'this gym'}`,
-        '12 dedicated 1-on-1 Personal Training sessions per month',
-        'Customized progressive strength & fat-loss protocol',
-        'Bespoke sports nutrition & daily macro targets guide',
-        'Priority locker reservation & recovery assistance',
-        'Monthly body composition & biometric transformation audit',
-      ],
-      features: {
-        accessType: `Single Club VIP (${selectedPartnerClub?.name || 'Local Partner Gym'})`,
-        poolAccess: false,
-        altitudeChamber: false,
-        cryotherapy: false,
-        valetParking: false,
-      },
-      isPopular: false,
-      tag: 'COACHING RESIDENCY',
-      isPartnerGym: true,
-    },
-  ];
-
   // Company Owned Flagship Plans (Mayfair, Soho, Chelsea, Obsidian, Apex)
   const companyTiers = plans.filter((p) => p.code !== 'RESIDENT' && p.code !== 'PARTNER_STANDARD' && p.code !== 'PARTNER_VIP');
-  const displayedTiers = membershipScope === 'company' ? companyTiers : partnerTiers;
 
   // Determine trial eligibility
   const userTrial = currentUser?.trial;

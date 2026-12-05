@@ -8,7 +8,8 @@ import PaymentCheckoutModal from '../components/PaymentCheckoutModal';
 import MemberPortalModal from '../components/MemberPortalModal';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
-import { getTenantSubdomain, navigateToOwnerPortal } from '../utils/tenantDomain';
+import { Capacitor } from '@capacitor/core';
+import { getTenantSubdomain, navigateToAdminWebsite, navigateToOwnerPortal } from '../utils/tenantDomain';
 
 export default function PublicLayout() {
   const { currentUser, setCurrentUser, logout } = useAuth();
@@ -71,6 +72,14 @@ export default function PublicLayout() {
   };
 
   const handleOpenAdmin = () => {
+    if (Capacitor.isNativePlatform()) {
+      showToast({
+        type: 'info',
+        message: 'Opening Super Admin Web Portal in browser...',
+      });
+      navigateToAdminWebsite();
+      return;
+    }
     sessionStorage.setItem('qnox_view_mode', 'admin');
     window.location.hash = '#admin';
     navigate('/admin');
@@ -83,7 +92,7 @@ export default function PublicLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#e5e5e5] selection:bg-[#c5a880] selection:text-black flex flex-col justify-between">
+    <div className="min-h-screen bg-[#050505] text-[#e5e5e5] selection:bg-[#c5a880] selection:text-black flex flex-col justify-between pb-20 lg:pb-0">
       <Navbar
         onOpenTourModal={handleOpenTourModal}
         currentUser={currentUser}
@@ -145,6 +154,14 @@ export default function PublicLayout() {
             setCurrentUser(user);
           }
           if (['Admin', 'Super Admin'].includes(user?.role)) {
+            if (Capacitor.isNativePlatform()) {
+              showToast({
+                type: 'info',
+                message: 'Super Admin runs on QNOX Website. Opening web portal...',
+              });
+              navigateToAdminWebsite();
+              return;
+            }
             sessionStorage.setItem('qnox_view_mode', 'admin');
             window.location.hash = '#admin';
             navigate('/admin');

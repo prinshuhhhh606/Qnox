@@ -41,11 +41,11 @@ export default function WorkoutsTab({
             Design and assign personalized training splits across athletic disciplines. Showing {displayedPlans.length} of {workoutPlans.length} routine(s).
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           {loadWorkoutPlans && (
             <button
               onClick={() => loadWorkoutPlans()}
-              className="trainer-btn-outline flex items-center gap-2 hover:border-[#c5a880] transition"
+              className="trainer-btn-outline flex items-center gap-2 hover:border-[#c5a880] transition whitespace-nowrap"
               title="Refresh Routines"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
@@ -53,13 +53,13 @@ export default function WorkoutsTab({
           )}
           <button
             onClick={() => setActiveTab('ai-workouts')}
-            className="trainer-btn-outline flex items-center gap-2"
+            className="trainer-btn-outline flex items-center gap-2 whitespace-nowrap"
           >
             <Sparkles className="w-4 h-4 text-[#c5a880]" /> AI Generator
           </button>
           <button
             onClick={() => setNewWorkoutModal(true)}
-            className="trainer-btn-primary flex items-center gap-2"
+            className="trainer-btn-primary flex items-center gap-2 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> Create Routine
           </button>

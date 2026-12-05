@@ -6,9 +6,9 @@
   background-color: rgba(0, 0, 0, 0.88);
   backdrop-filter: blur(18px);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 24px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
 }
 
@@ -16,11 +16,24 @@
   position: relative;
   width: 100%;
   max-width: 620px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  margin: auto 0;
   background-color: #080808;
   border: 1px solid rgba(197, 168, 128, 0.45);
   box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.98);
-  padding: 40px 36px;
+  padding: 28px 20px;
   animation: qnoxCheckoutSlide 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (min-width: 640px) {
+  .qnox-checkout-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+  .qnox-checkout-dialog {
+    padding: 40px 36px;
+  }
 }
 
 .qnox-duration-pill {

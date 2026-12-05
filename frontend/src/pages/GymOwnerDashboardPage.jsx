@@ -1086,7 +1086,7 @@ export default function GymOwnerDashboardPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#f5f5f5] flex selection:bg-[#c5a880] selection:text-black">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#050505] text-[#f5f5f5] flex selection:bg-[#c5a880] selection:text-black">
       
       {/* 1. PROFESSIONAL FIXED / COLLAPSIBLE SIDEBAR */}
       <aside
@@ -1211,38 +1211,38 @@ export default function GymOwnerDashboardPage() {
       )}
 
       {/* 2. MAIN CONTENT AREA */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 w-full md:pl-64 flex flex-col min-h-screen">
         
         {/* Top Navbar */}
-        <header className="sticky top-0 z-20 h-16 bg-[#090909]/90 backdrop-blur-md border-b border-neutral-800/80 px-4 sm:px-8 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+        <header className="sticky top-0 z-20 h-16 bg-[#090909]/95 backdrop-blur-md border-b border-neutral-800/80 px-3 sm:px-8 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-2 text-neutral-400 hover:text-white md:hidden"
+              className="p-2 text-neutral-400 hover:text-white md:hidden shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <h2 className="text-base sm:text-lg font-serif text-white tracking-wide flex items-center space-x-2">
-                <span>{org.name || 'Private Sanctuary'}</span>
-                <span className="hidden sm:inline-block px-2 py-0.5 text-[9px] font-mono tracking-widest uppercase bg-[#c5a880]/10 border border-[#c5a880]/30 text-[#c5a880]">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-serif text-white tracking-wide flex items-center space-x-2 min-w-0">
+                <span className="truncate max-w-[125px] sm:max-w-none">{org.name || 'Private Sanctuary'}</span>
+                <span className="hidden sm:inline-block shrink-0 px-2 py-0.5 text-[9px] font-mono tracking-widest uppercase bg-[#c5a880]/10 border border-[#c5a880]/30 text-[#c5a880]">
                   {subscription?.planName || 'STARTER'} TIER
                 </span>
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3 sm:space-x-4">
+          <div className="flex items-center space-x-1.5 sm:space-x-4 shrink-0">
             <button
               onClick={() => setShowUpgradeModal(true)}
-              className="px-3.5 py-1.5 bg-[#c5a880] hover:bg-[#d8be98] text-black font-mono text-[11px] uppercase tracking-wider font-semibold flex items-center space-x-1.5 transition-all shadow-md shadow-[#c5a880]/10"
+              className="px-2.5 sm:px-3.5 py-1.5 bg-[#c5a880] hover:bg-[#d8be98] text-black font-mono text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold flex items-center space-x-1 sm:space-x-1.5 transition-all shadow-md shadow-[#c5a880]/10 whitespace-nowrap"
             >
-              <Zap className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5 shrink-0" />
               <span>UPGRADE PLAN</span>
             </button>
             <button
               onClick={loadAllTenantData}
-              className="p-2 bg-[#121212] hover:bg-neutral-800 border border-neutral-800 text-neutral-300 transition-colors"
+              className="p-2 bg-[#121212] hover:bg-neutral-800 border border-neutral-800 text-neutral-300 transition-colors shrink-0"
               title="Refresh Dashboard"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -1257,17 +1257,17 @@ export default function GymOwnerDashboardPage() {
             </a>
             <button
               onClick={handleLogout}
-              className="px-3 py-1.5 border border-rose-500/40 bg-rose-950/20 hover:bg-rose-900/40 text-rose-300 hover:text-white text-[11px] font-mono uppercase tracking-wider transition-all flex items-center space-x-1.5 shadow-sm"
+              className="px-2.5 sm:px-3 py-1.5 border border-rose-500/40 bg-rose-950/20 hover:bg-rose-900/40 text-rose-300 hover:text-white text-[10px] sm:text-[11px] font-mono uppercase tracking-wider transition-all flex items-center space-x-1 sm:space-x-1.5 shadow-sm whitespace-nowrap"
               title="Sign Out of Gym Owner Portal"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>LOGOUT</span>
             </button>
           </div>
         </header>
 
         {/* Dashboard Content Container */}
-        <main className="p-4 sm:p-8 flex-1 space-y-8 max-w-7xl w-full mx-auto">
+        <main className="p-4 sm:p-8 flex-1 min-w-0 space-y-8 max-w-7xl w-full mx-auto">
 
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
@@ -1332,24 +1332,24 @@ export default function GymOwnerDashboardPage() {
               </div>
 
               {/* Branch Performance Overview Table */}
-              <div className="bg-[#0b0b0b] border border-neutral-800 p-6 space-y-4">
-                <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
-                  <div>
+              <div className="bg-[#0b0b0b] border border-neutral-800 p-4 sm:p-6 space-y-4">
+                <div className="flex justify-between items-center gap-3 border-b border-neutral-800 pb-3">
+                  <div className="min-w-0">
                     <h3 className="font-serif text-lg text-white">Branch-Wise Operational Footprint</h3>
                     <p className="text-xs text-neutral-400 font-mono">Performance across physical facilities</p>
                   </div>
                   <button
                     onClick={() => setActiveTab('branches')}
-                    className="text-xs font-mono text-[#c5a880] hover:underline flex items-center space-x-1"
+                    className="text-xs font-mono text-[#c5a880] hover:underline flex items-center space-x-1 shrink-0 whitespace-nowrap"
                   >
                     <span>MANAGE ALL</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs font-mono">
-                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800">
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full min-w-[640px] text-left text-xs font-mono">
+                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800 whitespace-nowrap">
                       <tr>
                         <th className="py-2.5 px-3">Code / Branch Name</th>
                         <th className="py-2.5 px-3">Location</th>
@@ -2826,9 +2826,9 @@ export default function GymOwnerDashboardPage() {
               </div>
 
               {/* Members Table */}
-              <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto">
-                <table className="w-full text-left text-xs font-mono">
-                  <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800">
+              <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto w-full">
+                <table className="w-full min-w-[780px] text-left text-xs font-mono">
+                  <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800 whitespace-nowrap">
                     <tr>
                       <th className="py-3 px-4">Pass ID / Member Name</th>
                       <th className="py-3 px-4">Contact Info</th>
@@ -3225,9 +3225,9 @@ export default function GymOwnerDashboardPage() {
                   <span className="text-xs font-mono text-neutral-400">{saasTransactions.length} Transactions</span>
                 </div>
 
-                <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto">
-                  <table className="w-full text-left text-xs font-mono">
-                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800">
+                <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto w-full">
+                  <table className="w-full min-w-[720px] text-left text-xs font-mono">
+                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800 whitespace-nowrap">
                       <tr>
                         <th className="py-3 px-4">Date</th>
                         <th className="py-3 px-4">Transaction / Order ID</th>
@@ -3314,9 +3314,9 @@ export default function GymOwnerDashboardPage() {
                   <span className="text-xs font-mono text-neutral-400">{invoices.length} Invoices</span>
                 </div>
 
-                <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto">
-                  <table className="w-full text-left text-xs font-mono">
-                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800">
+                <div className="bg-[#0b0b0b] border border-neutral-800 overflow-x-auto w-full">
+                  <table className="w-full min-w-[820px] text-left text-xs font-mono">
+                    <thead className="bg-[#121212] uppercase text-neutral-400 text-[10px] tracking-wider border-b border-neutral-800 whitespace-nowrap">
                       <tr>
                         <th className="py-3 px-4">Invoice #</th>
                         <th className="py-3 px-4">Date</th>

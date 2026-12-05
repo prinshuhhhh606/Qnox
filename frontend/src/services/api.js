@@ -1,14 +1,21 @@
-// Smart API_BASE resolver for Production (Vercel -> Render) & Localhost
+// Smart API_BASE resolver for Production (Vercel -> Render), Capacitor Android & Localhost
+import { Capacitor } from '@capacitor/core';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
 const getApiBase = () => {
-  // 1. Explicit Vite Environment Variable (e.g. VITE_API_URL configured on Vercel)
+  // 1. Explicit Vite Environment Variable (e.g. VITE_API_URL configured on Vercel / .env.production)
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
 
-  // 2. Development Mode on Localhost (including *.localhost gym subdomains)
+  // 2. Live Debugging inside Capacitor Dev Mode (uses Vite /api proxy over USB or Wi-Fi)
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
+
+  // 3. Development Mode on Localhost Browser only (never inside Capacitor production APK)
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -18,7 +25,12 @@ const getApiBase = () => {
     return 'http://127.0.0.1:5000/api';
   }
 
-  // 3. Production Deployment Fallback (Render live backend)
+  // 4. Vite Dev Server accessed over Wi-Fi / LAN IP (e.g. http://192.168.1.7:3000 from phone)
+  if (import.meta.env.DEV) {
+    return '/api';
+  }
+
+  // 5. Production & Capacitor Mobile App Backend (Render live HTTPS backend)
   return 'https://qnox.onrender.com/api';
 };
 
@@ -32,8 +44,14 @@ export const removeAuthToken = () => {
   localStorage.removeItem('qnox_user_data');
 };
 export const getStoredUser = () => {
-  const data = localStorage.getItem('qnox_user_data');
-  return data ? JSON.parse(data) : null;
+  try {
+    const data = localStorage.getItem('qnox_user_data');
+    if (!data || data === 'undefined' || data === 'null') return null;
+    return JSON.parse(data);
+  } catch {
+    localStorage.removeItem('qnox_user_data');
+    return null;
+  }
 };
 export const setStoredUser = (user) => {
   localStorage.setItem('qnox_user_data', JSON.stringify(user));
@@ -213,6 +231,7 @@ export const fetchGymPublicProfile = async (identifier, preview = false, preview
   if (previewToken) params.set('pt', previewToken);
   const qs = params.toString() ? `?${params.toString()}` : '';
   const isLocalHost =
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -262,7 +281,10 @@ export const fetchClubs = async () => {
     const res = await fetch(`${API_BASE}/clubs`);
     if (res.ok) {
       const data = await res.json();
-      return data.data;
+      return (data.data || []).filter((club) =>
+        club.slug !== 'marylebone-mews' &&
+        club.name?.trim().toLowerCase() !== 'qnox marylebone mews'
+      );
     }
   } catch (err) {
     console.warn('[QNOX Client] Clubs fetch fallback:', err.message);

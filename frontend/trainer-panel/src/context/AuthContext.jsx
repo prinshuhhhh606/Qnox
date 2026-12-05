@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   fetchCurrentUser,
+  getAuthToken,
   getStoredUser,
   loginUser,
   logoutUser,
@@ -10,10 +11,16 @@ import {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(getStoredUser());
-  const [loading, setLoading] = useState(true);
+  const initialUser = getStoredUser();
+  const hasToken = Boolean(getAuthToken());
+  const [currentUser, setCurrentUser] = useState(initialUser);
+  const [loading, setLoading] = useState(hasToken && !initialUser);
 
   useEffect(() => {
+    if (!getAuthToken()) {
+      setLoading(false);
+      return;
+    }
     const initAuth = async () => {
       try {
         const user = await fetchCurrentUser();

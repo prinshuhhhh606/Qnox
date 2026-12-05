@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
  * Global Application Configuration
  */
@@ -5,7 +7,11 @@ const resolveApiBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -13,14 +19,30 @@ const resolveApiBaseUrl = () => {
   ) {
     return 'http://127.0.0.1:5000/api';
   }
+  if (import.meta.env.DEV) {
+    return '/api';
+  }
   return 'https://qnox.onrender.com/api';
+};
+
+const resolveVisitorAppUrl = () => {
+  if (import.meta.env.VITE_VISITOR_APP_URL) {
+    return import.meta.env.VITE_VISITOR_APP_URL.replace(/\/+$/, '');
+  }
+  if (Capacitor.isNativePlatform()) {
+    return 'https://qnox.vercel.app';
+  }
+  if (typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return 'https://qnox.vercel.app';
 };
 
 export const APP_CONFIG = {
   APP_NAME: 'QNOX GYM',
   TAGLINE: 'Elevating Human Performance & Architectural Solitude',
   API_BASE_URL: resolveApiBaseUrl(),
-  VISITOR_APP_URL: typeof window !== 'undefined' ? window.location.origin : 'https://qnox.vercel.app',
+  VISITOR_APP_URL: resolveVisitorAppUrl(),
   DEFAULT_CURRENCY: 'INR',
   DEFAULT_LOCALE: 'en-IN',
   STORAGE_KEYS: {

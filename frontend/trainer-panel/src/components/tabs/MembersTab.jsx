@@ -51,11 +51,73 @@ export default function MembersTab({
         </div>
       </div>
 
-      {/* Members Table */}
-      <div className="trainer-glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#0b0b0b] text-neutral-400 uppercase tracking-wider text-[10px] border-b border-neutral-800">
+      {/* Mobile Members Cards */}
+      <div className="md:hidden space-y-3">
+        {members.length === 0 ? (
+          <div className="trainer-glass-card py-8 px-4 text-center text-xs text-neutral-500">
+            No athletes found matching the current search.
+          </div>
+        ) : (
+          members.map((m) => (
+            <div key={m._id} className="trainer-glass-card p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={m.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150'}
+                    alt=""
+                    className="w-9 h-9 rounded-full object-cover border border-[#c5a880]/30 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-neutral-100 truncate">{m.name}</p>
+                    <p className="text-[11px] text-neutral-500 truncate">{m.email}</p>
+                  </div>
+                </div>
+                <span className="trainer-badge trainer-badge-green shrink-0">
+                  {m.membership?.status || 'Active'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-neutral-800/80">
+                <div>
+                  <span className="text-[9px] text-neutral-500 uppercase block">Goal</span>
+                  <span className="text-neutral-300 truncate block">{m.fitnessGoal || 'General Fitness'}</span>
+                </div>
+                <div>
+                  <span className="text-[9px] text-neutral-500 uppercase block">Weight / Target</span>
+                  <span className="text-neutral-300">
+                    {m.currentWeight || 70} kg → <span className="text-[#c5a880]">{m.targetWeight || 68} kg</span>
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-neutral-800/80">
+                <span className="trainer-badge trainer-badge-gold">{m.memberCategory || 'General'}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => viewMemberDrawer(m._id)}
+                    className="px-3 py-1.5 text-[11px] rounded bg-neutral-800 hover:bg-[#c5a880] hover:text-black transition"
+                  >
+                    Dossier
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveChatMember(m);
+                      setActiveTab('messages');
+                    }}
+                    className="px-3 py-1.5 rounded border border-neutral-700 text-neutral-300 hover:text-[#c5a880] flex items-center gap-1"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" /> Chat
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Members Table */}
+      <div className="hidden md:block trainer-glass-card overflow-hidden">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full min-w-[680px] text-left text-xs">
+            <thead className="bg-[#0b0b0b] text-neutral-400 uppercase tracking-wider text-[10px] border-b border-neutral-800 whitespace-nowrap">
               <tr>
                 <th className="py-3 px-4">Member</th>
                 <th className="py-3 px-4">Category</th>

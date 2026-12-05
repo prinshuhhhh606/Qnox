@@ -1,12 +1,17 @@
 // QNOX Partner Suite (owner-panel) Multi-Tenant API Client
-// Connects standalone Gym Owner app (owner.qnox.com) to QNOX Multi-Tenant Backend
+// Connects standalone Gym Owner app to QNOX Multi-Tenant Backend
+import { Capacitor } from '@capacitor/core';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
 const getApiBase = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -14,6 +19,9 @@ const getApiBase = () => {
       window.location.hostname.endsWith('.127.0.0.1'))
   ) {
     return 'http://127.0.0.1:5000/api';
+  }
+  if (import.meta.env.DEV) {
+    return '/api';
   }
   return 'https://qnox.onrender.com/api';
 };
@@ -27,8 +35,14 @@ export const removeAuthToken = () => {
   localStorage.removeItem('qnox_user_data');
 };
 export const getStoredUser = () => {
-  const data = localStorage.getItem('qnox_user_data');
-  return data ? JSON.parse(data) : null;
+  try {
+    const data = localStorage.getItem('qnox_user_data');
+    if (!data || data === 'undefined' || data === 'null') return null;
+    return JSON.parse(data);
+  } catch {
+    localStorage.removeItem('qnox_user_data');
+    return null;
+  }
 };
 export const setStoredUser = (user) => {
   localStorage.setItem('qnox_user_data', JSON.stringify(user));
@@ -86,6 +100,10 @@ export const fetchCurrentUser = async () => {
       const data = await res.json();
       setStoredUser(data.data);
       return data.data;
+    }
+    if (res.status === 401 || res.status === 403) {
+      removeAuthToken();
+      return null;
     }
   } catch (err) {
     console.warn('[Owner API] Auth check using stored session.');

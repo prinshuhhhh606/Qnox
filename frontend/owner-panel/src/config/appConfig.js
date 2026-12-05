@@ -1,9 +1,11 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
  * QNOX Partner Suite (owner-panel) Application Configuration
- * Connects standalone Gym Owner Portal (e.g. owner.qnox.com)
- * to QNOX Multi-Tenant Backend & Public Visitor Domain.
+ * Connects standalone Gym Owner App & Web Portal to QNOX Multi-Tenant Backend.
  */
 const isLocalHost = () =>
+  !Capacitor.isNativePlatform() &&
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' ||
     window.location.hostname === '127.0.0.1' ||
@@ -23,8 +25,14 @@ const getApiBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
   if (isLocalHost()) {
     return 'http://127.0.0.1:5000/api';
+  }
+  if (import.meta.env.DEV) {
+    return '/api';
   }
   return 'https://qnox.onrender.com/api';
 };

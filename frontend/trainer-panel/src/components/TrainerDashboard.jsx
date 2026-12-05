@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Users, Calendar, CheckSquare, Dumbbell, Sparkles, Utensils, Ruler,
   Award, TrendingUp, UserCheck, BookOpen, MessageSquare,
-  BarChart3, Bell, User, Settings, LogOut, ArrowUpRight, Shield
+  BarChart3, Bell, User, Settings, LogOut, ArrowUpRight, Shield, LayoutGrid, X
 } from 'lucide-react';
 import {
   getTrainerDashboardStats,
@@ -70,6 +70,7 @@ export default function TrainerDashboard({ currentUser, onBackToSite, onLogout, 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [, setLoading] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const mainWorkspaceRef = useRef(null);
 
   // Stats state
@@ -693,25 +694,26 @@ export default function TrainerDashboard({ currentUser, onBackToSite, onLogout, 
   return (
     <div className="trainer-portal-container flex flex-col min-h-screen text-neutral-200">
       {/* Top Luxury Header */}
-      <header className="h-16 border-b border-[#c5a880]/20 bg-[#080808]/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-4">
+      <header className="min-h-[4rem] py-2.5 pt-[calc(10px+env(safe-area-inset-top,0px))] border-b border-[#c5a880]/20 bg-[#080808]/95 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-40">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden text-[#c5a880] p-1.5 rounded hover:bg-[#151515]"
+            onClick={() => setMobileMoreOpen(!mobileMoreOpen)}
+            className="lg:hidden text-[#c5a880] p-1.5 rounded hover:bg-[#151515] shrink-0"
+            aria-label="Toggle Trainer Modules"
           >
             <Shield className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-3">
-            <span className="font-serif tracking-[0.25em] text-lg font-bold text-[#c5a880]">QNOX</span>
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <span className="font-serif tracking-[0.22em] text-base sm:text-lg font-bold text-[#c5a880] shrink-0">QNOX</span>
             <div className="h-4 w-[1px] bg-neutral-700 hidden sm:block"></div>
-            <span className="text-xs uppercase tracking-widest text-neutral-400 font-semibold hidden sm:inline">
+            <span className="text-xs uppercase tracking-widest text-neutral-400 font-semibold hidden sm:inline truncate">
               COACH PERFORMANCE SYSTEM
             </span>
-            <span className="trainer-badge trainer-badge-gold ml-2">PRO MASTER</span>
+            <span className="trainer-badge trainer-badge-gold text-[9px] sm:text-[10px] shrink-0">PRO MASTER</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <button
             onClick={onBackToSite}
             className="text-xs uppercase tracking-wider text-neutral-400 hover:text-[#c5a880] transition-colors flex items-center gap-1.5"
@@ -751,7 +753,13 @@ export default function TrainerDashboard({ currentUser, onBackToSite, onLogout, 
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 min-w-0 overflow-x-clip relative">
+        {mobileMenuOpen && (
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 top-16 z-20 bg-black/75 backdrop-blur-sm lg:hidden"
+          />
+        )}
         {/* Sidebar Navigation */}
         <aside
           className={`fixed inset-y-0 left-0 top-16 z-30 w-64 bg-[#080808] border-r border-[#c5a880]/15 flex flex-col justify-between transform transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
@@ -808,7 +816,7 @@ export default function TrainerDashboard({ currentUser, onBackToSite, onLogout, 
         <main
           ref={mainWorkspaceRef}
           data-scrollable="true"
-          className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar bg-[#050505]"
+          className="flex-1 min-w-0 overflow-y-auto p-3.5 pb-24 lg:pb-8 md:p-8 custom-scrollbar bg-[#050505]"
         >
           {activeTab === 'dashboard' && (
             <OverviewTab
@@ -1034,6 +1042,118 @@ export default function TrainerDashboard({ currentUser, onBackToSite, onLogout, 
         setExerciseForm={setExerciseForm}
         handleCreateExercise={handleCreateExercise}
       />
+
+      {/* Mobile Native App "Coaching Modules" Top Sheet (Drops from Top) */}
+      {mobileMoreOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-start bg-black/75 backdrop-blur-sm">
+          <div className="qnox-top-sheet bg-[#0b0b0b] border-b border-[#c5a880]/35 rounded-b-2xl px-3.5 pb-3 pt-[calc(12px+env(safe-area-inset-top,0px))] max-h-[72vh] overflow-y-auto space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.92)]">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div>
+                <p className="text-[10px] font-mono tracking-[0.22em] uppercase text-[#c5a880]">QNOX TRAINER</p>
+                <h3 className="font-serif text-base text-white">Coaching Modules</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="p-1.5 border border-white/10 rounded-full text-neutral-400 hover:text-white"
+                aria-label="Close modules sheet"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              {navigationItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMoreOpen(false);
+                    }}
+                    className={`p-2 rounded-xl border text-left flex flex-col justify-between gap-1.5 transition ${
+                      isActive
+                        ? 'bg-[#c5a880]/15 border-[#c5a880] text-white'
+                        : 'bg-[#121212] border-white/10 text-neutral-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive || item.highlight ? 'text-[#c5a880]' : 'text-neutral-400'}`} />
+                      {item.badge !== undefined && (
+                        <span className="text-[8px] px-1 py-0.5 rounded-full bg-black/70 text-[#c5a880] border border-[#c5a880]/30 font-mono truncate">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-medium leading-tight line-clamp-2">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mt-1" />
+          </div>
+          <div
+            className="flex-1"
+            onClick={() => setMobileMoreOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Mobile Native Bottom Navigation Tab Bar */}
+      <nav
+        aria-label="Trainer Mobile Navigation"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#090909]/95 backdrop-blur-xl border-t border-[#c5a880]/25 px-1.5 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] grid grid-cols-5 gap-1 shadow-[0_-10px_30px_rgba(0,0,0,0.85)]"
+      >
+        {[
+          { id: 'dashboard', label: 'Home', icon: BarChart3 },
+          { id: 'members', label: 'Members', icon: Users, badge: stats.totalAssignedMembers },
+          { id: 'attendance', label: 'Attendance', icon: CheckSquare, badge: stats.todayPresent },
+          { id: 'workouts', label: 'Workouts', icon: Dumbbell },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id);
+                setMobileMoreOpen(false);
+              }}
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg transition-colors ${
+                isActive ? 'text-[#c5a880] bg-[#c5a880]/10' : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="text-[10px] font-medium mt-1 truncate max-w-full px-1">{tab.label}</span>
+              {tab.badge > 0 && (
+                <span className="absolute top-1 right-2.5 px-1 min-w-[14px] h-[14px] rounded-full bg-[#c5a880] text-black text-[8px] font-bold flex items-center justify-center">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen(true)}
+          className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg transition-colors ${
+            mobileMoreOpen || !['dashboard', 'members', 'attendance', 'workouts'].includes(activeTab)
+              ? 'text-[#c5a880] bg-[#c5a880]/10'
+              : 'text-neutral-400 hover:text-neutral-200'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span className="text-[10px] font-medium mt-1">More</span>
+          {stats.unreadNotifications > 0 && (
+            <span className="absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-[#c5a880] animate-pulse" />
+          )}
+        </button>
+      </nav>
     </div>
   );
 }

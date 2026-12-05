@@ -1,8 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import TrainerDashboard from '../components/TrainerDashboard';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
+import APP_CONFIG from '../config/appConfig';
 
 export default function TrainerDashboardPage() {
   const { currentUser, logout } = useAuth();
@@ -10,10 +12,15 @@ export default function TrainerDashboardPage() {
   const navigate = useNavigate();
 
   const handleBackToSite = () => {
+    if (Capacitor.isNativePlatform()) {
+      const target = APP_CONFIG.VISITOR_APP_URL || 'https://qnox.vercel.app';
+      window.open(target, '_system', 'noopener,noreferrer') || window.open(target, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (window.location.port === '3002') {
       window.location.href = 'http://localhost:3000';
     } else {
-      navigate('/');
+      window.location.assign(APP_CONFIG.VISITOR_APP_URL || 'https://qnox.vercel.app');
     }
   };
 

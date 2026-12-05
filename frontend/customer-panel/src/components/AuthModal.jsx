@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Lock, Mail, User, Phone, ArrowRight, ShieldCheck, Dumbbell, Sparkles, Building2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { X, Lock, Mail, User, Phone, ArrowRight, ShieldCheck, Dumbbell, Sparkles, Building2, ArrowUpRight } from 'lucide-react';
 import { loginUser, registerUser, requestPasswordReset } from '../services/api';
+import { navigateToOwnerPortal } from '../utils/tenantDomain';
 import './AuthModal.css';
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess, onShowToast, onOpenGymOwnerRegister, initialMode = 'login', initialRole = 'member' }) {
@@ -234,6 +236,35 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, onShowToast,
           </div>
         )}
 
+        {Capacitor.isNativePlatform() && authRole === 'owner' ? (
+          <div className="space-y-4 p-4 bg-[#101010] border border-[#c5a880]/30 rounded-lg text-center">
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              Gym Owner Partner Portal operates on the <strong className="text-[#c5a880]">QNOX Website</strong>. Open the web portal in your browser to manage branches, plans &amp; billing.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigateToOwnerPortal({ targetPath: '/gym-owner' });
+              }}
+              className="w-full py-3 bg-[#c5a880] hover:bg-white text-black font-semibold text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition"
+            >
+              <span>Open Gym Owner Website</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigateToOwnerPortal({ targetPath: '/register' });
+              }}
+              className="w-full py-2.5 border border-white/20 hover:border-[#c5a880] text-white text-xs uppercase tracking-widest transition"
+            >
+              Register as Gym Owner (Web)
+            </button>
+          </div>
+        ) : (
+        <>
         {/* Tabs (Only show New Member tab if role is Member) */}
         <div className="flex border-b border-white/10 mb-8">
           <button
@@ -377,14 +408,18 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, onShowToast,
           >
             FILL DEMO TRAINER
           </button>
-          <button
-            type="button"
-            onClick={handleFillDemoAdmin}
-            className="text-[10px] tracking-widest uppercase text-neutral-400 hover:text-white underline underline-offset-4 transition-colors"
-          >
-            FILL SUPER ADMIN
-          </button>
+          {!Capacitor.isNativePlatform() && (
+            <button
+              type="button"
+              onClick={handleFillDemoAdmin}
+              className="text-[10px] tracking-widest uppercase text-neutral-400 hover:text-white underline underline-offset-4 transition-colors"
+            >
+              FILL SUPER ADMIN
+            </button>
+          )}
         </div>
+        </>
+        )}
 
       </div>
     </div>

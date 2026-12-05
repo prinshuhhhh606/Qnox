@@ -3,7 +3,7 @@ import { Outlet, useNavigate, Link } from 'react-router-dom';
 import { Building2, Lock, ArrowRight, ShieldAlert, CreditCard, LogOut, RefreshCw, Sparkles, MapPin, Clock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
-import { loginUser, fetchMyOrganization, verifySaaSPayment } from '../services/api';
+import { loginUser, logoutUser, fetchMyOrganization, verifySaaSPayment } from '../services/api';
 import APP_CONFIG from '../config/appConfig';
 
 export default function GymOwnerRoute({ children }) {
@@ -23,10 +23,15 @@ export default function GymOwnerRoute({ children }) {
   const [subscriptionValid, setSubscriptionValid] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     if (currentUser && isGymOwner && !isAdmin) {
       setOrgChecked(false);
-      fetchMyOrganization()
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Verification timed out. Please retry.')), 10000)
+      );
+      Promise.race([fetchMyOrganization(), timeoutPromise])
         .then((data) => {
+          if (cancelled) return;
           if (data && data.organization) {
             setTenantOrg(data.organization);
             const stage = data.organization.onboardingStage || 'PAYMENT_PENDING';
@@ -36,10 +41,6 @@ export default function GymOwnerRoute({ children }) {
             const subStatus = data.organization.subscriptionStatus;
             const subObjStatus = data.subscription?.status;
 
-            // Mandatory Paid Subscription Gate:
-            // - Never paid (PAYMENT_PENDING / PAYMENT_FAILED) -> blocked from Dashboard (must complete checkout in /onboard)
-            // - Active -> full Dashboard unlocked
-            // - Expired -> Dashboard opens strictly locked to Billing & Renewal tab (Section 7)
             const hasPaidBefore = Boolean(data.subscription);
             const isExpired = subStatus === 'EXPIRED' || subObjStatus === 'Expired' || status === 'Expired';
             const isActiveSub = (subStatus === 'ACTIVE' || status === 'Active') && stage !== 'PAYMENT_PENDING';
@@ -54,24 +55,47 @@ export default function GymOwnerRoute({ children }) {
           }
         })
         .catch((err) => {
+          if (cancelled) return;
           console.warn('[GymOwnerRoute] Org check:', err.message);
           setSubscriptionValid(false);
         })
         .finally(() => {
-          setOrgChecked(true);
+          if (!cancelled) setOrgChecked(true);
         });
     } else {
       setOrgChecked(true);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [currentUser, isGymOwner, isAdmin]);
 
   if (loading || (currentUser && isGymOwner && !isAdmin && !orgChecked)) {
     return (
-      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center space-y-4 text-[#c5a880]">
+      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center p-6 text-center space-y-5 text-[#c5a880]">
         <div className="w-8 h-8 border-2 border-[#c5a880] border-t-transparent rounded-full animate-spin" />
         <span className="text-xs font-mono uppercase tracking-widest text-neutral-400">
           VERIFYING ONBOARDING STAGE & ACCREDITATION GATEWAYS...
         </span>
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 border border-white/15 text-neutral-300 text-[11px] font-mono uppercase tracking-wider hover:border-[#c5a880]"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/', { replace: true });
+            }}
+            className="px-4 py-2 border border-rose-500/40 text-rose-300 text-[11px] font-mono uppercase tracking-wider"
+          >
+            Sign Out
+          </button>
+        </div>
       </div>
     );
   }
@@ -180,8 +204,10 @@ export default function GymOwnerRoute({ children }) {
     try {
       const res = await loginUser({ email, password });
       if (res && res.user) {
-        if (!['Gym Owner', 'Company Admin', 'Super Admin'].includes(res.user.role)) {
-          setErrorMsg('Access denied: Account is not registered as a Partner Gym Owner.');
+        if (!['Gym Owner', 'Company Admin'].includes(res.user.role)) {
+          logoutUser();
+          setCurrentUser(null);
+          setErrorMsg('Access denied: This app is strictly restricted to Partner Gym Owner accounts.');
           return;
         }
         setCurrentUser(res.user);

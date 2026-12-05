@@ -903,7 +903,7 @@ export default function AdminDashboard({ currentUser, onBackToSite, onLogout, on
         </header>
 
         {/* Dashboard Dynamic Tab Content */}
-        <main className="flex-1 p-6 sm:p-10 max-w-7xl w-full mx-auto space-y-10">
+        <main className="flex-1 min-w-0 p-4 sm:p-10 max-w-7xl w-full mx-auto space-y-10">
           {activeTab === 'overview' && (
             <OverviewTab
               stats={stats}

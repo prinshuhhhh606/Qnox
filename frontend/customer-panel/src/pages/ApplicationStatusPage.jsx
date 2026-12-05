@@ -104,7 +104,7 @@ export default function ApplicationStatusPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#ededed] pt-32 pb-24 px-4">
+    <div className="min-h-screen bg-[#050505] text-[#ededed] pt-24 sm:pt-32 pb-24 px-4">
       <div className="max-w-3xl mx-auto space-y-8">
         {/* Header */}
         <div className="text-center space-y-3">

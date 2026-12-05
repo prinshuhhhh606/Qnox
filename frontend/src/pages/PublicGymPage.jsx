@@ -62,6 +62,35 @@ export default function PublicGymPage({ identifierOverride = null, page = null }
           setGym(null);
           setBlockedInfo(data);
         } else if (data && data.gym) {
+          const tenantIdentifier = getTenantSubdomain()?.toLowerCase();
+          const currentHost = window.location.hostname.toLowerCase();
+          let websiteHost = '';
+          try {
+            websiteHost = data.gym.websiteUrl ? new URL(data.gym.websiteUrl).hostname.toLowerCase() : '';
+          } catch {
+            websiteHost = '';
+          }
+          const ownerWebsiteIdentifiers = [data.gym.subdomain, data.gym.slug]
+            .filter(Boolean)
+            .map((value) => String(value).toLowerCase());
+          const isOwnerBranch =
+            data.gym.slug === 'marylebone-mews' ||
+            data.gym.isCompanyOwned === false ||
+            data.gym.gymType !== 'Company-Owned';
+          const isOwnerWebsite =
+            Boolean(tenantIdentifier) &&
+            (ownerWebsiteIdentifiers.includes(tenantIdentifier) || currentHost === websiteHost);
+          if (isOwnerBranch && !isOwnerWebsite && !data.accessStatus?.isPreviewMode) {
+            setGym(null);
+            setBlockedInfo({
+              message: 'This Gym Owner branch is available only through its dedicated website.',
+              accessStatus: {
+                gymName: data.gym.name,
+                publicationStatus: 'OWNER WEBSITE ONLY',
+              },
+            });
+            return;
+          }
           setGym(data.gym);
           setPlans(data.plans || []);
           setTrainers(data.trainers || []);
@@ -300,8 +329,8 @@ export default function PublicGymPage({ identifierOverride = null, page = null }
       {/* 1. HOME / HERO SECTION */}
       {isPageVisible('sanctuary') && (
         <>
-      <section id="home" className="relative overflow-hidden border-b border-white/10">
-        <div className="absolute inset-0 z-0">
+      <section id="home" className="relative overflow-x-clip border-b border-white/10">
+        <div className="absolute inset-0 z-0 overflow-hidden">
           <img
             src={gymImage}
             alt={gym.displayName || gym.name}

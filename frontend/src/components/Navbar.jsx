@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   Menu, X, ArrowUpRight, User, Shield, LogOut, Bell,
-  ChevronDown, Building2, UserCheck, Sparkles, Newspaper, Dumbbell
+  ChevronDown, Building2, UserCheck, Sparkles, Newspaper, Dumbbell,
+  Home, Compass, Calendar, CreditCard, LayoutGrid, MapPin, Users
 } from 'lucide-react';
 import { fetchNotificationUnreadCount } from '../services/api';
 import { getTenantSubdomain, navigateToOwnerPortal } from '../utils/tenantDomain';
@@ -142,30 +144,74 @@ export default function Navbar({
 
   const isMoreActive = location.pathname === '/join-as-trainer' || location.pathname === '/press';
 
+  const showVipTicker = !Capacitor.isNativePlatform();
+
+  const sheetNavItems = isGymOwnerVisitorPage
+    ? [
+        { id: 'sanctuary', label: 'Sanctuary', icon: Home, onClick: () => navigate(`${gymVisitorBasePath}/sanctuary`), isActive: location.pathname === gymVisitorBasePath || location.pathname === `${gymVisitorBasePath}/` || location.pathname.endsWith('/sanctuary') },
+        { id: 'facilities', label: 'Facilities', icon: Sparkles, onClick: () => navigate(`${gymVisitorBasePath}/facilities`), isActive: location.pathname.endsWith('/facilities') },
+        { id: 'membership', label: 'Plans', icon: CreditCard, onClick: () => navigate(`${gymVisitorBasePath}/membership`), isActive: location.pathname.endsWith('/membership') },
+        { id: 'timetable', label: 'Timetable', icon: Calendar, onClick: () => navigate(`${gymVisitorBasePath}/timetable`), isActive: location.pathname.endsWith('/timetable') },
+        { id: 'trainers', label: 'Trainers', icon: Users, onClick: () => navigate(`${gymVisitorBasePath}/trainers`), isActive: location.pathname.endsWith('/trainers') },
+        { id: 'location', label: 'Location', icon: MapPin, onClick: () => navigate(`${gymVisitorBasePath}/location`), isActive: location.pathname.endsWith('/location') },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home, onClick: () => navigate('/'), isActive: location.pathname === '/' },
+        { id: 'clubs', label: 'Clubs', icon: Compass, onClick: () => navigate('/clubs'), isActive: location.pathname.startsWith('/clubs') },
+        { id: 'sanctuaries', label: 'Sanctuaries', icon: Sparkles, onClick: () => navigate('/sanctuaries'), isActive: location.pathname.startsWith('/sanctuaries') },
+        { id: 'membership', label: 'Plans', icon: CreditCard, onClick: () => navigate('/membership'), isActive: location.pathname.startsWith('/membership') },
+        { id: 'timetable', label: 'Timetable', icon: Calendar, onClick: () => navigate('/timetable'), isActive: location.pathname.startsWith('/timetable') },
+        { id: 'trainers', label: 'Trainers', icon: Users, onClick: () => navigate('/trainers'), isActive: location.pathname.startsWith('/trainers') },
+        { id: 'join-trainer', label: 'Join Coach', icon: Dumbbell, onClick: () => navigate('/join-as-trainer'), isActive: location.pathname.startsWith('/join-as-trainer') },
+        { id: 'press', label: 'Press', icon: Newspaper, onClick: () => navigate('/press'), isActive: location.pathname.startsWith('/press') },
+        { id: 'tour', label: 'Book Tour', icon: MapPin, onClick: () => onOpenTourModal && onOpenTourModal(), isActive: false },
+      ];
+
+  const isSecondarySheetRouteActive = isGymOwnerVisitorPage
+    ? location.pathname.endsWith('/trainers') || location.pathname.endsWith('/location')
+    : ['/sanctuaries', '/trainers', '/join-as-trainer', '/press'].some((p) => location.pathname.startsWith(p));
+
+  const bottomNavItems = isGymOwnerVisitorPage
+    ? [
+        { id: 'sanctuary', label: 'Sanctuary', icon: Home, onClick: () => { setMobileMenuOpen(false); navigate(`${gymVisitorBasePath}/sanctuary`); }, isActive: !mobileMenuOpen && (location.pathname === gymVisitorBasePath || location.pathname === `${gymVisitorBasePath}/` || location.pathname.endsWith('/sanctuary')) },
+        { id: 'facilities', label: 'Facilities', icon: Sparkles, onClick: () => { setMobileMenuOpen(false); navigate(`${gymVisitorBasePath}/facilities`); }, isActive: !mobileMenuOpen && location.pathname.endsWith('/facilities') },
+        { id: 'membership', label: 'Plans', icon: CreditCard, onClick: () => { setMobileMenuOpen(false); navigate(`${gymVisitorBasePath}/membership`); }, isActive: !mobileMenuOpen && location.pathname.endsWith('/membership') },
+        { id: 'timetable', label: 'Timetable', icon: Calendar, onClick: () => { setMobileMenuOpen(false); navigate(`${gymVisitorBasePath}/timetable`); }, isActive: !mobileMenuOpen && location.pathname.endsWith('/timetable') },
+        { id: 'more', label: 'More', icon: LayoutGrid, onClick: () => setMobileMenuOpen((prev) => !prev), isActive: mobileMenuOpen || isSecondarySheetRouteActive, badge: unreadCount },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home, onClick: () => { setMobileMenuOpen(false); navigate('/'); }, isActive: !mobileMenuOpen && location.pathname === '/' },
+        { id: 'clubs', label: 'Clubs', icon: Compass, onClick: () => { setMobileMenuOpen(false); navigate('/clubs'); }, isActive: !mobileMenuOpen && location.pathname.startsWith('/clubs') },
+        { id: 'membership', label: 'Plans', icon: CreditCard, onClick: () => { setMobileMenuOpen(false); navigate('/membership'); }, isActive: !mobileMenuOpen && location.pathname.startsWith('/membership') },
+        { id: 'timetable', label: 'Timetable', icon: Calendar, onClick: () => { setMobileMenuOpen(false); navigate('/timetable'); }, isActive: !mobileMenuOpen && location.pathname.startsWith('/timetable') },
+        { id: 'more', label: 'More', icon: LayoutGrid, onClick: () => setMobileMenuOpen((prev) => !prev), isActive: mobileMenuOpen || isSecondarySheetRouteActive, badge: unreadCount },
+      ];
+
   return (
     <>
-      {/* Top VIP Announcement Bar (Third Space Luxury Editorial Style) */}
-      <div className="qnox-vip-ticker">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#c5a880] animate-pulse"></span>
-        {isGymOwnerVisitorPage ? (
-          <span>EXCLUSIVE RESIDENCY: DEDICATED PARTNER SANCTUARY &bull; DIRECT CLIENTELE MEMBERSHIPS OPEN</span>
-        ) : (
-          <>
-            <span>PRIVATE ACCESS: MAYFAIR & OBSIDIAN TOWER SLOTS NOW RESERVING &bull; 2026/2027 SANCTUARY RESIDENCY</span>
-            <button
-              onClick={() => onOpenTourModal && onOpenTourModal('QNOX Mayfair Sanctuary')}
-              className="hidden sm:inline-flex items-center text-[#c5a880] hover:text-white underline underline-offset-4 ml-2 transition-colors cursor-pointer font-medium"
-            >
-              REQUEST TOUR <ArrowUpRight className="w-3 h-3 ml-0.5" />
-            </button>
-          </>
-        )}
-      </div>
+      {/* Top VIP Announcement Bar (Desktop Web Only - hidden inside mobile APKs & <=1024px) */}
+      {showVipTicker && (
+        <div className="qnox-vip-ticker hidden lg:flex">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#c5a880] animate-pulse"></span>
+          {isGymOwnerVisitorPage ? (
+            <span>EXCLUSIVE RESIDENCY: DEDICATED PARTNER SANCTUARY &bull; DIRECT CLIENTELE MEMBERSHIPS OPEN</span>
+          ) : (
+            <>
+              <span>PRIVATE ACCESS: MAYFAIR & OBSIDIAN TOWER SLOTS NOW RESERVING &bull; 2026/2027 SANCTUARY RESIDENCY</span>
+              <button
+                onClick={() => onOpenTourModal && onOpenTourModal('QNOX Mayfair Sanctuary')}
+                className="hidden sm:inline-flex items-center text-[#c5a880] hover:text-white underline underline-offset-4 ml-2 transition-colors cursor-pointer font-medium"
+              >
+                REQUEST TOUR <ArrowUpRight className="w-3 h-3 ml-0.5" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Main Luxury Floating Glass Navbar */}
       <header
-        className={`qnox-navbar ${scrolled ? 'scrolled' : 'unscrolled'}`}
-        style={{ top: scrolled ? 0 : '33px' }}
+        className={`qnox-navbar ${scrolled ? 'scrolled' : 'unscrolled'} ${showVipTicker ? '' : 'no-ticker'}`}
       >
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
 
@@ -462,130 +508,89 @@ export default function Navbar({
       </header>
 
       {/* ==================================================== */}
-      {/* MOBILE DRAWER NAVIGATION                             */}
+      {/* MOBILE TOP SLIDE-DOWN SHEET (Matches Trainer App UI) */}
       {/* ==================================================== */}
-      <div
-        className={`fixed inset-0 z-40 bg-[#070707]/98 backdrop-blur-2xl transition-all duration-300 lg:hidden flex flex-col justify-between p-6 sm:p-10 overflow-y-auto ${
-          mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-        style={{ top: '33px' }}
-      >
-        <div className="space-y-6">
-          {/* Drawer Header Brand */}
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
-            <div>
-              {isGymOwnerVisitorPage ? (
-                <>
-                  <span className="text-xl font-serif text-white tracking-[0.25em] font-light">RESIDENCY</span>
-                  <span className="text-[8px] font-mono text-[#c5a880] uppercase tracking-widest block">PARTNER SANCTUARY</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-xl font-serif text-white tracking-[0.25em] font-light">QNOX</span>
-                  <span className="text-[8px] font-mono text-[#c5a880] uppercase tracking-widest block">LUXURY GYM</span>
-                </>
-              )}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md lg:hidden flex flex-col justify-start"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="qnox-top-sheet w-full bg-[#0b0b0d] border-b border-[#c5a880]/35 rounded-b-2xl px-4 pb-4 shadow-[0_20px_50px_rgba(0,0,0,0.9)] max-h-[82vh] overflow-y-auto"
+            style={{ paddingTop: 'calc(14px + env(safe-area-inset-top, 0px))' }}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between mb-3.5 pb-3 border-b border-white/10">
+              <div>
+                <p className="text-[10px] font-mono text-[#c5a880] uppercase tracking-widest">
+                  {isGymOwnerVisitorPage ? 'RESIDENCY • PARTNER SANCTUARY' : 'QNOX LUXURY GYM'}
+                </p>
+                <h3 className="text-lg font-serif text-white">
+                  {isGymOwnerVisitorPage ? 'Sanctuary Modules' : 'Explore QNOX'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-neutral-300 hover:text-white transition-colors"
+                aria-label="Close navigation sheet"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="p-2 text-neutral-400 hover:text-white border border-white/10"
-              aria-label="Close menu"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
 
-          {/* Primary Navigation Links */}
-          <nav className="flex flex-col space-y-4">
-            {isGymOwnerVisitorPage ? (
-              gymVisitorLinks.map((link, idx) => (
-                <Link
-                  key={link.label}
-                  to={`${gymVisitorBasePath}/${link.path}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 text-neutral-300 hover:text-[#c5a880]"
-                >
-                  <span>{link.label}</span>
-                  <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
-                    0{idx + 1}
-                  </span>
-                </Link>
-              ))
-            ) : (
-              <>
-                {centerLinks.map((link, idx) => (
-                  <NavLink
-                    key={link.label}
-                    to={link.path}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between group py-1 border-b border-white/5 ${
-                        isActive ? 'text-[#c5a880] font-bold' : 'text-neutral-300 hover:text-[#c5a880]'
-                      }`
-                    }
-                  >
-                    <span>{link.label}</span>
-                    <span className="text-[10px] font-mono tracking-widest text-neutral-600 group-hover:text-[#c5a880]">
-                      0{idx + 1}
-                    </span>
-                  </NavLink>
-                ))}
-
-                {/* Collapsible Mobile: MORE */}
-                <div className="border-b border-white/5 py-2">
+            {/* 3-Column App Module Grid */}
+            <div className="grid grid-cols-3 gap-2">
+              {sheetNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => setMobileMoreOpen(!mobileMoreOpen)}
-                    className="w-full text-xl font-serif tracking-[0.15em] uppercase transition-colors flex items-center justify-between text-neutral-300 hover:text-[#c5a880]"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      item.onClick();
+                    }}
+                    className={`flex flex-col items-start justify-between p-2.5 rounded-xl border text-left transition-all ${
+                      item.isActive
+                        ? 'bg-[#c5a880]/15 border-[#c5a880]/45 text-[#c5a880]'
+                        : 'bg-white/[0.03] border-white/8 text-neutral-200 hover:border-white/20'
+                    }`}
                   >
-                    <span>MORE</span>
-                    <ChevronDown className={`w-4 h-4 transition-transform ${mobileMoreOpen ? 'rotate-180 text-[#c5a880]' : ''}`} />
+                    <Icon className={`w-4 h-4 mb-2 ${item.isActive ? 'text-[#c5a880]' : 'text-neutral-400'}`} />
+                    <span className="text-[11px] font-medium leading-tight">{item.label}</span>
                   </button>
+                );
+              })}
+            </div>
 
-                  {mobileMoreOpen && (
-                    <div className="mt-3 pl-4 space-y-3 font-mono text-xs border-l border-[#c5a880]/30 py-1">
-                      {moreLinks.map((m) => (
-                        <NavLink
-                          key={m.label}
-                          to={m.path}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className="block text-neutral-400 hover:text-[#c5a880] uppercase tracking-wider py-1"
-                        >
-                          {m.label}
-                        </NavLink>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* Collapsible Mobile: FOR GYM OWNERS (Hidden on Gym Owner Visitor Page) */}
+            {/* Gym Owner Website Access (Web Portal) */}
             {!isGymOwnerVisitorPage && (
-              <div className="border-b border-white/5 py-2">
+              <div className="mt-3 pt-3 border-t border-white/10">
                 <button
                   type="button"
                   onClick={() => setMobileOwnerOpen(!mobileOwnerOpen)}
-                  className="w-full text-lg font-serif tracking-[0.12em] uppercase transition-colors flex items-center justify-between text-[#c5a880]"
+                  className="w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-[#c5a880]/25 flex items-center justify-between text-xs font-mono text-[#c5a880]"
                 >
-                  <div className="flex items-center space-x-2">
-                    <Building2 className="w-4 h-4" />
+                  <span className="flex items-center gap-2 uppercase tracking-wider">
+                    <Building2 className="w-3.5 h-3.5" />
                     <span>FOR GYM OWNERS</span>
-                  </div>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${mobileOwnerOpen ? 'rotate-180 text-white' : ''}`} />
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${mobileOwnerOpen ? 'rotate-180 text-white' : ''}`} />
                 </button>
 
                 {mobileOwnerOpen && (
-                  <div className="mt-3 pl-4 space-y-2.5 font-mono text-xs border-l border-[#c5a880]/30 py-1">
+                  <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px]">
                     <button
                       type="button"
                       onClick={() => {
                         setMobileMenuOpen(false);
                         if (onOpenGymOwnerRegister) onOpenGymOwnerRegister();
                       }}
-                      className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
+                      className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-neutral-200 hover:text-white text-center uppercase tracking-wider"
                     >
-                      &bull; Register as Gym Owner
+                      Register Gym
                     </button>
                     <button
                       type="button"
@@ -593,67 +598,131 @@ export default function Navbar({
                         setMobileMenuOpen(false);
                         if (onOpenAuth) onOpenAuth('owner');
                       }}
-                      className="block text-left text-neutral-300 hover:text-white uppercase tracking-wider py-1"
+                      className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-neutral-200 hover:text-white text-center uppercase tracking-wider"
                     >
-                      &bull; Gym Owner Login
+                      Owner Login
                     </button>
                   </div>
                 )}
               </div>
             )}
-          </nav>
-        </div>
 
-        {/* Mobile Action Buttons Footer */}
-        <div className="border-t border-white/10 pt-6 space-y-3 font-mono">
-          {currentUser ? (
-            <div className="space-y-2">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  if (isGymOwner) {
-                    handleLaunchOwnerDashboard();
-                  } else if (isAdmin) onOpenAdmin();
-                  else onOpenMemberPortal();
-                }}
-                className="w-full py-3 bg-[#c5a880] text-black text-center text-xs font-bold tracking-[0.2em] uppercase hover:bg-white transition-colors"
-              >
-                {isAdmin ? 'EXECUTIVE ADMIN SUITE' : isGymOwner ? 'GYM COMMAND PORTAL' : 'MY MEMBER PORTAL'}
-              </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onLogout();
-                }}
-                className="w-full py-2.5 border border-rose-500/30 text-rose-300 text-center text-xs font-bold tracking-[0.15em] uppercase hover:bg-rose-950/20 transition-colors"
-              >
-                LOGOUT
-              </button>
+            {/* Account / Action Buttons Footer */}
+            <div className="mt-3 pt-3 border-t border-white/10 space-y-2 font-mono">
+              {currentUser ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      if (isGymOwner) {
+                        handleLaunchOwnerDashboard();
+                      } else if (isAdmin) {
+                        onOpenAdmin && onOpenAdmin();
+                      } else if (isTrainer) {
+                        navigate('/trainer/dashboard');
+                      } else {
+                        onOpenMemberPortal && onOpenMemberPortal();
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#c5a880] text-black text-center text-xs font-bold tracking-[0.18em] uppercase hover:bg-white transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>
+                      {isAdmin
+                        ? 'EXECUTIVE ADMIN WEB'
+                        : isGymOwner
+                        ? 'GYM COMMAND WEB'
+                        : isTrainer
+                        ? 'COACH PORTAL'
+                        : 'MY MEMBER PORTAL'}
+                    </span>
+                    {unreadCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-black text-[#c5a880] text-[10px]">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onLogout && onLogout();
+                    }}
+                    className="w-full py-2 rounded-xl border border-rose-500/30 text-rose-300 text-center text-xs font-bold tracking-[0.15em] uppercase hover:bg-rose-950/20 transition-colors"
+                  >
+                    LOGOUT
+                  </button>
+                </>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenAuth && onOpenAuth('member');
+                    }}
+                    className="py-2.5 rounded-xl border border-white/25 hover:border-white text-white text-center text-xs font-bold tracking-[0.16em] uppercase transition-colors"
+                  >
+                    SIGN IN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenTourModal && onOpenTourModal();
+                    }}
+                    className="py-2.5 rounded-xl bg-[#c5a880] text-black text-center text-xs font-bold tracking-[0.14em] uppercase hover:bg-white transition-colors"
+                  >
+                    BOOK TOUR
+                  </button>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="space-y-3">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenAuth('member');
-                }}
-                className="w-full py-3.5 border border-white/30 hover:border-white text-white text-center text-xs font-bold tracking-[0.2em] uppercase transition-colors"
-              >
-                SIGN IN
-              </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenTourModal && onOpenTourModal();
-                }}
-                className="w-full py-3.5 bg-[#c5a880] text-black text-center text-xs font-bold tracking-[0.2em] uppercase hover:bg-white transition-colors"
-              >
-                SCHEDULE PRIVATE TOUR
-              </button>
+
+            <div className="flex justify-center pt-3">
+              <div className="w-10 h-1 rounded-full bg-white/15" />
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* ==================================================== */}
+      {/* MOBILE NATIVE BOTTOM TAB BAR (Matches Trainer App)   */}
+      {/* ==================================================== */}
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#08080a]/95 backdrop-blur-xl border-t border-white/10"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        aria-label="Mobile Bottom Navigation"
+      >
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+          {bottomNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                className={`relative flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  item.isActive ? 'text-[#c5a880]' : 'text-neutral-500 hover:text-neutral-300'
+                }`}
+              >
+                {item.isActive && (
+                  <span className="w-6 h-0.5 rounded-full bg-[#c5a880] absolute top-0" />
+                )}
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#c5a880] text-black text-[9px] font-mono font-bold flex items-center justify-center">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-mono tracking-wider leading-none">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </>
   );
 }

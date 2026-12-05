@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { ArrowRight, CheckCircle2, Shield, Instagram, Linkedin, Youtube, Twitter } from 'lucide-react';
 import { subscribeNewsletter } from '../services/api';
+import { navigateToAdminWebsite } from '../utils/tenantDomain';
 import './Footer.css';
 
 export default function Footer({ onOpenTourModal, onOpenAdmin, onOpenAuth }) {
@@ -100,7 +102,6 @@ export default function Footer({ onOpenTourModal, onOpenAdmin, onOpenAuth }) {
               <li><Link to="/clubs" className="hover:text-white transition-colors">Mayfair Sanctuary</Link></li>
               <li><Link to="/clubs" className="hover:text-white transition-colors">Soho Foundry</Link></li>
               <li><Link to="/clubs" className="hover:text-white transition-colors">Canary Wharf Horizon</Link></li>
-              <li><Link to="/clubs" className="hover:text-white transition-colors">Marylebone Mews</Link></li>
               <li><Link to="/clubs" className="hover:text-white transition-colors">Chelsea Waterfront</Link></li>
               <li><Link to="/clubs" className="hover:text-white transition-colors text-[#c5a880]/80">Obsidian Tower (Private)</Link></li>
             </ul>
@@ -173,6 +174,10 @@ export default function Footer({ onOpenTourModal, onOpenAdmin, onOpenAuth }) {
               <button
                 type="button"
                 onClick={() => {
+                  if (Capacitor.isNativePlatform()) {
+                    navigateToAdminWebsite();
+                    return;
+                  }
                   sessionStorage.setItem('qnox_view_mode', 'admin');
                   window.location.hash = '#admin';
                   if (onOpenAdmin) {

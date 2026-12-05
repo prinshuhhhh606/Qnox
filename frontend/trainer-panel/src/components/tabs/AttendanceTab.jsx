@@ -23,9 +23,50 @@ export default function AttendanceTab({
         </button>
       </div>
 
-      <div className="trainer-glass-card overflow-hidden">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-[#0b0b0b] text-neutral-400 uppercase tracking-wider text-[10px] border-b border-neutral-800">
+      {/* Mobile Attendance Cards */}
+      <div className="md:hidden space-y-3">
+        {attendanceRecords.length === 0 ? (
+          <div className="trainer-glass-card py-8 px-4 text-center text-xs text-neutral-500">
+            No attendance swipes recorded today.
+          </div>
+        ) : (
+          attendanceRecords.map((rec) => (
+            <div key={rec._id} className="trainer-glass-card p-4 space-y-2.5 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-neutral-100 text-sm truncate">{rec.memberName}</p>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                    In: {new Date(rec.checkIn).toLocaleString()}
+                  </p>
+                </div>
+                <span className="trainer-badge trainer-badge-gold shrink-0">{rec.activityType}</span>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-neutral-800/80">
+                <div className="text-[11px] text-neutral-400">
+                  {rec.checkOut ? (
+                    <span>Out ({rec.durationMinutes} mins)</span>
+                  ) : (
+                    <span className="text-amber-400 font-medium">In Sanctuary</span>
+                  )}
+                </div>
+                {!rec.checkOut && (
+                  <button
+                    onClick={() => handleCheckOutMember(rec._id)}
+                    className="px-3 py-1.5 text-[11px] rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/40"
+                  >
+                    Check-Out
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Attendance Table */}
+      <div className="hidden md:block trainer-glass-card overflow-x-auto w-full">
+        <table className="w-full min-w-[640px] text-left text-xs">
+          <thead className="bg-[#0b0b0b] text-neutral-400 uppercase tracking-wider text-[10px] border-b border-neutral-800 whitespace-nowrap">
             <tr>
               <th className="py-3 px-4">Member</th>
               <th className="py-3 px-4">Check-In Time</th>

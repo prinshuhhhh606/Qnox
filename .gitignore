@@ -18,6 +18,22 @@ build/
 # Migration backups
 backend/scripts/backups/
 
+# Android / Capacitor secrets and Gradle build artifacts
+frontend/android/keystore.properties
+frontend/android/app/*.jks
+frontend/android/app/*.keystore
+*.jks
+*.keystore
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/capacitor-cordova-android-plugins/build/
+frontend/*/android/keystore.properties
+frontend/*/android/.gradle/
+frontend/*/android/app/build/
+frontend/*/android/build/
+frontend/*/android/capacitor-cordova-android-plugins/build/
+
 # Logs
 *.log
 npm-debug.log*

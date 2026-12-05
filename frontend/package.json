@@ -4,9 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "start": "vite --host",
+    "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
+    "android": "node scripts/runAndroidUsb.mjs",
+    "android:live": "node scripts/runAndroidUsb.mjs --live",
+    "android:wifi": "node scripts/runAndroidUsb.mjs --wifi",
     "dev:customer": "npm run dev --prefix customer-panel",
     "dev:admin": "npm run dev --prefix admin-panel",
     "dev:trainer": "npm run dev --prefix trainer-panel",
@@ -15,7 +19,12 @@
     "build:admin": "npm run build --prefix admin-panel",
     "build:trainer": "npm run build --prefix trainer-panel",
     "build:owner": "npm run build --prefix owner-panel",
-    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer && npm run build:owner"
+    "build:all": "npm run build:customer && npm run build:admin && npm run build:trainer && npm run build:owner",
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:open": "npx cap open android",
+    "android:debug": "npm run cap:sync && cd android && .\\gradlew assembleDebug",
+    "android:release": "npm run cap:sync && cd android && .\\gradlew assembleRelease",
+    "android:bundle": "npm run cap:sync && cd android && .\\gradlew bundleRelease"
   },
   "workspaces": [
     "customer-panel",
@@ -24,6 +33,14 @@
     "owner-panel"
   ],
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/keyboard": "^7.0.6",
+    "@capacitor/network": "^7.0.4",
+    "@capacitor/push-notifications": "^7.0.7",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6",
     "clsx": "^2.1.1",
     "framer-motion": "^11.3.19",
     "lucide-react": "^0.417.0",
@@ -33,6 +50,7 @@
     "tailwind-merge": "^2.4.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

@@ -1,14 +1,21 @@
-// Smart API_BASE resolver for Production (Vercel -> Render) & Localhost
+// Smart API_BASE resolver for Production (Vercel / Capacitor Android -> Render) & Localhost
+import { Capacitor } from '@capacitor/core';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
 const getApiBase = () => {
-  // 1. Explicit Vite Environment Variable (e.g. VITE_API_URL configured on Vercel)
+  // 1. Explicit Vite Environment Variable (e.g. .env.production)
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
 
-  // 2. Development Mode on Localhost (including *.localhost gym subdomains)
+  // 2. Live dev proxy inside Capacitor Dev Mode
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
+
+  // 3. Development Mode on Localhost Browser only (never inside Capacitor production APK)
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -18,7 +25,11 @@ const getApiBase = () => {
     return 'http://127.0.0.1:5000/api';
   }
 
-  // 3. Production Deployment Fallback (Render live backend)
+  if (import.meta.env.DEV) {
+    return '/api';
+  }
+
+  // 4. Production & Capacitor Mobile App Backend (Render live HTTPS backend)
   return 'https://qnox.onrender.com/api';
 };
 
@@ -32,8 +43,14 @@ export const removeAuthToken = () => {
   localStorage.removeItem('qnox_user_data');
 };
 export const getStoredUser = () => {
-  const data = localStorage.getItem('qnox_user_data');
-  return data ? JSON.parse(data) : null;
+  try {
+    const data = localStorage.getItem('qnox_user_data');
+    if (!data || data === 'undefined' || data === 'null') return null;
+    return JSON.parse(data);
+  } catch {
+    localStorage.removeItem('qnox_user_data');
+    return null;
+  }
 };
 export const setStoredUser = (user) => {
   localStorage.setItem('qnox_user_data', JSON.stringify(user));
@@ -86,57 +103,20 @@ export const registerUser = async (userData) => {
 };
 
 export const loginUser = async (credentials) => {
-  try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.token) {
-        setAuthToken(data.token);
-        setStoredUser(data.user);
-      }
-      return data;
-    }
-
-    if (res.status === 401 || res.status === 400) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || 'Invalid credentials');
-    }
-  } catch (err) {
-    if (err.message && err.message.includes('Invalid credentials')) {
-      throw err;
-    }
-    console.warn('[QNOX Client] Backend server unreachable, checking demo admin access:', err.message);
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(credentials),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Invalid executive credentials.');
   }
-
-  // Pre-seeded Super Admin demo credentials fallback if backend process is offline
-  if (
-    credentials.email === 'admin@qnoxgym.com' &&
-    credentials.password === 'admin123'
-  ) {
-    const demoAdminUser = {
-      id: 'usr_admin_demo',
-      name: 'Executive Concierge Admin',
-      email: 'admin@qnoxgym.com',
-      role: 'Super Admin',
-      membership: { planName: 'THE OBSIDIAN BLACK', status: 'Active' },
-    };
-    const demoToken = 'demo_super_admin_jwt_token_2026';
-    setAuthToken(demoToken);
-    setStoredUser(demoAdminUser);
-    return {
-      success: true,
-      message: 'Logged in as Super Admin.',
-      token: demoToken,
-      user: demoAdminUser,
-    };
+  if (data.token) {
+    setAuthToken(data.token);
+    setStoredUser(data.user);
   }
-
-  throw new Error('Backend server is offline! Please start backend with: cd backend && npm start');
+  return data;
 };
 
 export const fetchCurrentUser = async () => {
@@ -151,8 +131,12 @@ export const fetchCurrentUser = async () => {
       setStoredUser(data.data);
       return data.data;
     }
+    if (res.status === 401 || res.status === 403) {
+      removeAuthToken();
+      return null;
+    }
   } catch (err) {
-    console.warn('[QNOX Client] Auth check using stored session.');
+    console.warn('[QNOX Super Admin] Auth check using stored session.');
   }
   return getStoredUser();
 };

@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 const RESERVED_SUBDOMAINS = new Set([
   'www',
   'qnox',
@@ -92,6 +94,18 @@ export const getTenantSubdomain = () => {
  * Returns standalone Owner Portal base URL ONLY when explicitly configured via VITE_OWNER_APP_URL.
  * Avoids probing unstarted localhost:3003 or unresolvable external domains, preventing ERR_CONNECTION_REFUSED.
  */
+export const getWebsiteBaseUrl = () => {
+  try {
+    const configured = import.meta.env.VITE_VISITOR_APP_URL;
+    if (configured && String(configured).trim()) {
+      return String(configured).trim().replace(/\/+$/, '');
+    }
+  } catch {
+    // Fallback to production URL
+  }
+  return 'https://qnox.vercel.app';
+};
+
 export const getOwnerPortalUrl = () => {
   try {
     const configured = import.meta.env.VITE_OWNER_APP_URL;
@@ -101,12 +115,39 @@ export const getOwnerPortalUrl = () => {
   } catch {
     // Graceful fallback if import.meta.env unavailable
   }
+  if (Capacitor.isNativePlatform()) {
+    return `${getWebsiteBaseUrl()}/gym-owner`;
+  }
   return null;
 };
 
+export const getAdminWebsiteUrl = () => {
+  try {
+    const configured = import.meta.env.VITE_ADMIN_APP_URL;
+    if (configured && String(configured).trim()) {
+      return String(configured).trim().replace(/\/+$/, '');
+    }
+  } catch {
+    // Fallback to unified web admin route
+  }
+  return `${getWebsiteBaseUrl()}/admin`;
+};
+
+export const openExternalWebsite = (fullUrl) => {
+  if (typeof window === 'undefined' || !fullUrl) return;
+  const popup = window.open(fullUrl, '_system', 'noopener,noreferrer') || window.open(fullUrl, '_blank', 'noopener,noreferrer');
+  if (!popup) {
+    window.location.assign(fullUrl);
+  }
+};
+
+export const navigateToAdminWebsite = () => {
+  openExternalWebsite(getAdminWebsiteUrl());
+};
+
 /**
- * Safely navigates to standalone Owner Panel ONLY when explicitly configured via VITE_OWNER_APP_URL,
- * otherwise navigates directly within the unified app (/gym-owner/*) without firing failing localhost:3003 probes.
+ * Inside native Customer APK, always open Gym Owner Portal & Registration on the Website.
+ * On web browsers, safely navigates to VITE_OWNER_APP_URL if set or unified /gym-owner/* route.
  */
 export const navigateToOwnerPortal = async ({
   targetPath = '/',
@@ -115,6 +156,28 @@ export const navigateToOwnerPortal = async ({
   fallbackPath = '/gym-owner',
 } = {}) => {
   try {
+    if (Capacitor.isNativePlatform()) {
+      const configuredOwner = import.meta.env.VITE_OWNER_APP_URL;
+      const hash = ssoToken ? `#sso_token=${encodeURIComponent(ssoToken)}` : '';
+      let targetUrl;
+      if (configuredOwner && String(configuredOwner).trim()) {
+        const cleanBase = String(configuredOwner).trim().replace(/\/+$/, '');
+        targetUrl = `${cleanBase}${targetPath}${hash}`;
+      } else {
+        const webBase = getWebsiteBaseUrl();
+        const webPath = targetPath === '/register'
+          ? '/gym-owner/register'
+          : targetPath === '/onboard'
+          ? '/onboard'
+          : targetPath && targetPath.startsWith('/gym-owner')
+          ? targetPath
+          : '/gym-owner';
+        targetUrl = `${webBase}${webPath}${hash}`;
+      }
+      openExternalWebsite(targetUrl);
+      return;
+    }
+
     const base = getOwnerPortalUrl();
     if (!base) {
       if (typeof fallbackNavigate === 'function') {

@@ -47,13 +47,13 @@ export default function TourModal({ isOpen, onClose, defaultClub = '', defaultTi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-[#090909] border border-[#c5a880]/50 p-6 sm:p-10 text-white shadow-2xl shadow-black my-8">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 pt-[calc(16px+env(safe-area-inset-top,0px))] pb-[calc(20px+env(safe-area-inset-bottom,0px))] bg-black/85 backdrop-blur-md overflow-y-auto">
+      <div className="relative w-full max-w-xl bg-[#090909] border border-[#c5a880]/50 p-5 sm:p-10 text-white shadow-2xl shadow-black max-h-[calc(100dvh-2.5rem)] overflow-y-auto my-auto">
         
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-6 right-6 p-2 text-neutral-400 hover:text-white border border-white/10 rounded-full transition-colors"
+          className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 text-neutral-400 hover:text-white border border-white/10 rounded-full transition-colors z-10 bg-[#090909]/80"
           aria-label="Close"
         >
           <X className="w-5 h-5" />

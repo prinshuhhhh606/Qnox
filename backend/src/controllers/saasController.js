@@ -249,6 +249,7 @@ const razorpayInstance = new Razorpay({
 // @desc    Get all public SaaS Subscription Plans
 // @route   GET /api/saas/plans
 // @access  Public
+//Ye function QNOX SaaS ke active subscription plans ko MongoDB se fetch karke frontend ko return karta hai.
 exports.getSaaSPlans = async (req, res, next) => {
   try {
     const plans = await SaaSSubscriptionPlan.find({ isActive: true }).sort({ monthlyPrice: 1 });

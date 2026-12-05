@@ -17,18 +17,18 @@ export default function ExercisesTab({
             Standard and custom biomechanical exercise protocols with equipment filters.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <input
             type="text"
             placeholder="Search exercise..."
             value={exerciseSearch}
             onChange={(e) => setExerciseSearch(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && loadExerciseLibrary()}
-            className="bg-neutral-900 border border-neutral-800 text-xs text-neutral-200 py-2 px-3 rounded-lg focus:outline-none focus:border-[#c5a880]"
+            className="flex-1 min-w-[160px] bg-neutral-900 border border-neutral-800 text-xs text-neutral-200 py-2 px-3 rounded-lg focus:outline-none focus:border-[#c5a880]"
           />
           <button
             onClick={() => setNewExerciseModal(true)}
-            className="trainer-btn-primary flex items-center gap-2"
+            className="trainer-btn-primary flex items-center gap-2 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> Add Exercise
           </button>

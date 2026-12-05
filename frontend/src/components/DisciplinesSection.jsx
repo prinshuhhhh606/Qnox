@@ -15,7 +15,7 @@ const disciplinesData = [
       '25-meter heated slate lap pool (28°C constant)',
       'High-pressure hydrotherapy water cannons',
       'Nordic Finnish sauna & eucalyptus steam cavern',
-      'Sub-zero cold plunge plunge tub (4°C)'
+      'Sub-zero cold plunge tub (4°C)'
     ],
     highlightStat: '100% UV-C PURIFIED'
   },

@@ -1,11 +1,17 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
- * Global Application Configuration
+ * Global Application Configuration - QNOX Super Admin App
  */
 const resolveApiBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
   }
+  if (Capacitor.isNativePlatform() && import.meta.env.DEV) {
+    return '/api';
+  }
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||
@@ -13,12 +19,15 @@ const resolveApiBaseUrl = () => {
   ) {
     return 'http://127.0.0.1:5000/api';
   }
+  if (import.meta.env.DEV) {
+    return '/api';
+  }
   return 'https://qnox.onrender.com/api';
 };
 
 export const APP_CONFIG = {
-  APP_NAME: 'QNOX GYM',
-  TAGLINE: 'Elevating Human Performance & Architectural Solitude',
+  APP_NAME: 'QNOX SUPER ADMIN',
+  TAGLINE: 'Executive Platform Governance & Network Oversight',
   API_BASE_URL: resolveApiBaseUrl(),
   DEFAULT_CURRENCY: 'INR',
   DEFAULT_LOCALE: 'en-IN',
